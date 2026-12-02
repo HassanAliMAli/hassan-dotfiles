@@ -99,7 +99,17 @@ step_shims() {
 }
 
 step_links() {
-  log_info "step_links: not implemented yet"
+  local manifest="$REPO_ROOT/manifest/links.tsv"
+  # The manifest lands in a later task; keep the intermediate state runnable.
+  if [ ! -f "$manifest" ]; then
+    log_warn "no links manifest at $manifest; skipping links"
+    return 0
+  fi
+  # A failed link must not abort the whole bootstrap; report it and let the
+  # summary surface the failure. The engine sets LINK_OK/LINK_FAILED.
+  if ! link_apply_manifest "$manifest"; then
+    log_warn "some links failed; see messages above"
+  fi
 }
 
 step_providers() {
