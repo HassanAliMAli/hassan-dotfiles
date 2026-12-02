@@ -1,0 +1,27 @@
+{
+  "modelProviders": {
+    "openai": [
+      {
+        "id": "deepseek-v4.1-flash:free",
+        "name": "DeepSeek V4.1 Flash (Free)",
+        "envKey": "TOKENHARBOR_API_KEY",
+        "baseUrl": "https://tokenharbor.ai/v1"
+      },
+      {
+        "id": "mimo-v2.6-flash:free",
+        "name": "MiMo V2.6 Flash (Free)",
+        "envKey": "TOKENHARBOR_API_KEY",
+        "baseUrl": "https://tokenharbor.ai/v1"
+      }
+    ]
+  },
+  "security": {
+    "auth": {
+      "selectedType": "openai"
+    }
+  },
+  "model": {
+    "name": "deepseek-v4.1-flash:free"
+  },
+  "$version": 4
+}

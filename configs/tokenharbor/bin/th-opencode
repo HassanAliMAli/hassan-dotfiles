@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ -z "${TOKENHARBOR_API_KEY:-}" ]; then
+  TOKENHARBOR_API_KEY="$("$HOME/.config/tokenharbor/key-helper.sh")"
+  export TOKENHARBOR_API_KEY
+fi
+
+# Use a private server so the key is present even if the shared background
+# service was started before the Token Harbor key existed.
+exec opencode --standalone "$@"

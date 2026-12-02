@@ -1,0 +1,109 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "tokenharbor/deepseek-v4.1-flash:free",
+  "providers": {
+    "tokenharbor": {
+      "name": "Token Harbor",
+      "env": [
+        "TOKENHARBOR_API_KEY"
+      ],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://tokenharbor.ai/v1",
+        "apiKey": "{env:TOKENHARBOR_API_KEY}"
+      },
+      "models": {
+        "deepseek-v4.1-flash:free": {
+          "name": "DeepSeek V4.1 Flash (Free)",
+          "limit": {
+            "context": 1048576,
+            "output": 32000
+          }
+        },
+        "mimo-v2.6-flash:free": {
+          "name": "MiMo V2.6 Flash (Free)",
+          "limit": {
+            "context": 1048576,
+            "output": 32000
+          }
+        }
+      }
+    }
+  },
+  "plugins": [
+    "superpowers@git+https://github.com/obra/superpowers.git"
+  ],
+  "mcp": {
+    "servers": {
+      "brave-search": {
+        "type": "local",
+        "command": [
+          "brave-search-mcp-server",
+          "--transport",
+          "stdio"
+        ],
+        "environment": {
+          "BRAVE_API_KEY_FILE": "{env:HOME}/.config/secrets/brave.key"
+        }
+      },
+      "playwright": {
+        "type": "local",
+        "command": [
+          "playwright-mcp",
+          "--headless",
+          "--isolated",
+          "--browser",
+          "chrome"
+        ]
+      },
+      "cloudflare": {
+        "type": "remote",
+        "url": "https://mcp.cloudflare.com/mcp",
+        "enabled": true,
+        "oauth": {}
+      },
+      "apex-serena": {
+        "protocol": "2026-07-28",
+        "type": "local",
+        "command": [
+          "serena",
+          "start-mcp-server",
+          "--project-from-cwd",
+          "--context",
+          "codex",
+          "--enable-web-dashboard",
+          "False",
+          "--open-web-dashboard",
+          "False",
+          "--agent-interface",
+          "tools"
+        ],
+        "disabled": true
+      },
+      "apex-context7": {
+        "type": "local",
+        "command": [
+          "context7-mcp"
+        ],
+        "disabled": false
+      },
+      "apex-chrome-devtools": {
+        "type": "local",
+        "command": [
+          "chrome-devtools-mcp",
+          "--headless",
+          "--isolated",
+          "--no-usage-statistics"
+        ],
+        "disabled": true
+      },
+      "apex-github": {
+        "type": "local",
+        "command": [
+          "github-mcp-server",
+          "stdio"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "installed": true,
+  "firstMessageSent": true,
+  "provider": "command-code",
+  "model": "tokenharbor/deepseek-v4.1-flash:free",
+  "localOnly": true
+}

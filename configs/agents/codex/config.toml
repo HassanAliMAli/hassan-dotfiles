@@ -1,0 +1,93 @@
+service_tier = "default"
+model = "deepseek-v4.1-flash:free"
+model_provider = "tokenharbor"
+model_context_window = 1048576
+model_reasoning_effort = "medium"
+
+[model_providers.tokenharbor]
+name = "Token Harbor"
+base_url = "https://tokenharbor.ai/v1"
+wire_api = "responses"
+
+[model_providers.tokenharbor.auth]
+command = "tokenharbor-key-helper"
+timeout_ms = 5000
+refresh_interval_ms = 300000
+
+[features]
+memories = true
+prevent_idle_sleep = true
+analytics_plan_history = true
+tui_extensions_statusline = true
+
+[memories]
+generate_memories = true
+use_memories = true
+
+[mcp_servers.apex-serena]
+command = "serena"
+args = [
+    "start-mcp-server",
+    "--project-from-cwd",
+    "--context",
+    "codex",
+    "--enable-web-dashboard",
+    "False",
+    "--open-web-dashboard",
+    "False",
+    "--agent-interface",
+    "tools",
+]
+enabled = false
+
+[mcp_servers.apex-context7]
+command = "context7-mcp"
+args = []
+enabled = true
+
+[mcp_servers.apex-playwright]
+command = "playwright-mcp"
+args = [
+    "--headless",
+    "--isolated",
+    "--browser",
+    "chrome",
+]
+enabled = false
+
+[mcp_servers.apex-playwright.tools.browser_tabs]
+approval_mode = "approve"
+
+[mcp_servers.apex-chrome-devtools]
+command = "chrome-devtools-mcp"
+args = [
+    "--headless",
+    "--isolated",
+    "--no-usage-statistics",
+]
+enabled = false
+
+[mcp_servers.apex-github]
+url = "https://api.githubcopilot.com/mcp/"
+bearer_token_env_var = "APEX_GITHUB_MCP_TOKEN"
+enabled = false
+
+[mcp_servers.apex-github.http_headers]
+X-MCP-Readonly = "true"
+
+[tui]
+status_line = ["model-with-reasoning", "thread-name", "project-name", "git-branch", "context-remaining", "five-hour-limit"]
+status_line_use_colors = true
+
+[shell_environment_policy]
+inherit = "core"
+
+[shell_environment_policy.set]
+ANTHROPIC_BASE_URL = "https://tokenharbor.ai"
+ANTHROPIC_MODEL = "deepseek-v4.1-flash:free"
+ANTHROPIC_DEFAULT_OPUS_MODEL = "deepseek-v4.1-flash:free"
+ANTHROPIC_DEFAULT_SONNET_MODEL = "deepseek-v4.1-flash:free"
+ANTHROPIC_DEFAULT_HAIKU_MODEL = "deepseek-v4.1-flash:free"
+CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1"
+CLAUDE_CODE_ATTRIBUTION_HEADER = "0"
+CLAUDE_CODE_MAX_CONTEXT_TOKENS = "1000000"

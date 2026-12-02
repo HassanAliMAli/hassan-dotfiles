@@ -1,0 +1,22 @@
+
+. "$HOME/.local/bin/env"
+
+# [Switched to CodeCraft API] The mwapi.dev ANTHROPIC_* exports previously here were
+# moved to ~/.claude/settings.mwapi.json (and shell backups *.bak.20261005_223620).
+# Restore for a session with:  claude --settings ~/.claude/settings.mwapi.json
+# Claude Code now reads ANTHROPIC_BASE_URL/ANTHROPIC_MODEL from ~/.claude/settings.json
+# and the key from ~/.config/secrets/codecraf.key via apiKeyHelper.
+# TongKhoKr Claude Code configuration (added by install script)
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+export CLAUDE_CODE_ATTRIBUTION_HEADER=0
+
+# CodeCraft API key (read from secure file; never commit this file with the key inline)
+if [ -s "$HOME/.config/secrets/codecraf.key" ]; then
+  export CODECRAFT_API_KEY="$(tr -d '\r\n' < "$HOME/.config/secrets/codecraf.key")"
+fi
+
+# >>> tokenharbor side-by-side >>>
+if [ -r "$HOME/.config/tokenharbor/env.sh" ]; then
+  . "$HOME/.config/tokenharbor/env.sh"
+fi
+# <<< tokenharbor side-by-side <<<
