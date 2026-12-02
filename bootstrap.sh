@@ -87,7 +87,18 @@ step_os() {
 }
 
 step_packages() {
-  log_info "step_packages: not implemented yet"
+  local manifest="$REPO_ROOT/manifest/packages.tsv"
+  # The manifest lands in a later task; keep the intermediate state runnable.
+  if [ ! -f "$manifest" ]; then
+    log_warn "no packages manifest at $manifest; skipping packages"
+    return 0
+  fi
+  # A failed package must not abort the whole bootstrap; report it and let the
+  # summary surface the failure. The engine sets PKG_INSTALLED/PKG_UPDATED/
+  # PKG_SKIPPED/PKG_FAILED.
+  if ! pkg_apply_manifest "$manifest"; then
+    log_warn "some packages failed; see messages above"
+  fi
 }
 
 step_secrets() {
