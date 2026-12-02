@@ -1,0 +1,30 @@
+# links: source<TAB>target. Source is a repo-relative regular file; target is home-relative (~/...).
+# Every source must be a regular file, never a directory. Codex config.toml is rendered, not linked.
+configs/wezterm/wezterm.lua	~/.config/wezterm/wezterm.lua
+configs/nushell/config.nu	~/.config/nushell/config.nu
+configs/nushell/env.nu	~/.config/nushell/env.nu
+configs/nushell/autoload/commands.nu	~/.config/nushell/autoload/commands.nu
+configs/nushell/autoload/prompt-right.nu	~/.config/nushell/autoload/prompt-right.nu
+configs/nushell/data/lazyvim-keymaps.json	~/.config/nushell/data/lazyvim-keymaps.json
+configs/shells/bashrc	~/.bashrc
+configs/shells/zshrc	~/.zshrc
+configs/shells/zshenv	~/.zshenv
+configs/shells/profile	~/.profile
+configs/git/gitconfig	~/.gitconfig
+configs/starship/starship.toml	~/.config/starship.toml
+configs/tokenharbor/env.sh	~/.config/tokenharbor/env.sh
+configs/tokenharbor/key-helper.sh	~/.config/tokenharbor/key-helper.sh
+configs/tokenharbor/claude-settings.json	~/.config/tokenharbor/claude-settings.json
+configs/tokenharbor/claude-proxy.py	~/.config/tokenharbor/claude-proxy.py
+configs/tokenharbor/bin/th-claude	~/.local/bin/th-claude
+configs/tokenharbor/bin/th-codex	~/.local/bin/th-codex
+configs/tokenharbor/bin/th-commandcode	~/.local/bin/th-commandcode
+configs/tokenharbor/bin/th-opencode	~/.local/bin/th-opencode
+configs/tokenharbor/bin/th-qwen	~/.local/bin/th-qwen
+configs/agents/claude/settings.json	~/.claude/settings.json
+configs/agents/opencode/opencode.json	~/.config/opencode/opencode.json
+configs/agents/qwen/settings.json	~/.qwen/settings.json
+configs/agents/commandcode/config.json	~/.commandcode/config.json
+configs/agents/commandcode/providers.json	~/.commandcode/providers.json
+configs/agents/mimo/mimocode.json	~/.config/mimocode/mimocode.json
+configs/agents/gemini/settings.json	~/.gemini/settings.json

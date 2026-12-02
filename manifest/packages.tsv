@@ -1,0 +1,19 @@
+# packages: name<TAB>check<TAB>install<TAB>update<TAB>kind<TAB>stale. Use "-" for an empty field.
+git	command -v git	-	sudo apt-get install -y --only-upgrade git	apt	-
+curl	command -v curl	-	sudo apt-get install -y --only-upgrade curl	apt	-
+nushell	command -v nu	sudo apt-get install -y nushell	sudo apt-get install -y --only-upgrade nushell	apt	-
+wezterm	command -v wezterm	-	-	custom	-
+ripgrep	command -v rg	sudo apt-get install -y ripgrep	sudo apt-get install -y --only-upgrade ripgrep	apt	-
+fd-find	command -v fdfind	sudo apt-get install -y fd-find	sudo apt-get install -y --only-upgrade fd-find	apt	-
+bat	command -v batcat	sudo apt-get install -y bat	sudo apt-get install -y --only-upgrade bat	apt	-
+eza	command -v eza	sudo apt-get install -y eza	sudo apt-get install -y --only-upgrade eza	apt	-
+starship	command -v starship	-	-	custom	-
+zoxide	command -v zoxide	sudo apt-get install -y zoxide	sudo apt-get install -y --only-upgrade zoxide	apt	-
+node	command -v node	-	-	custom	-
+python3	command -v python3	-	sudo apt-get install -y --only-upgrade python3	apt	-
+gh	command -v gh	sudo apt-get install -y gh	sudo apt-get install -y --only-upgrade gh	apt	-
+pnpm	command -v pnpm	npm install -g pnpm@latest	npm install -g pnpm@latest	npm-global	-
+wrangler	command -v wrangler	npm install -g wrangler@latest	npm install -g wrangler@latest	npm-global	-
+claude	command -v claude	npm install -g @anthropic-ai/claude-code@latest	npm install -g @anthropic-ai/claude-code@latest	npm-global	-
+gemini	command -v gemini	npm install -g @google/gemini-cli@latest	npm install -g @google/gemini-cli@latest	npm-global	-
+codex	command -v codex	npm install -g @openai/codex@latest	npm install -g @openai/codex@latest	npm-global	-

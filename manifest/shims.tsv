@@ -1,0 +1,5 @@
+tokenharbor-key-helper	~/.config/tokenharbor/key-helper.sh
+context7-mcp	~/.local/share/apex-ai/npm/node_modules/.bin/context7-mcp
+playwright-mcp	~/.local/share/apex-ai/npm/node_modules/.bin/playwright-mcp
+serena	~/.local/share/apex-ai/bin/serena
+chrome-devtools-mcp	~/.local/share/apex-ai/npm/node_modules/.bin/chrome-devtools-mcp
