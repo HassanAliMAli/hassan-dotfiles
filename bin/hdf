@@ -38,7 +38,7 @@ while choice="$(whiptail --title 'Hassan dotfiles' --menu 'Choose an action' 22 
     packages) printf 'Package actions may prompt for confirmation.\n'; bash "$ROOT/bootstrap.sh" --packages || true; read -r -p 'Press Enter to continue... ' _ ;;
     providers)
       agent="$(whiptail --menu 'Agent' 17 60 6 claude 'Claude Code' codex 'Codex' opencode 'OpenCode' qwen 'Qwen Code' mimo 'MiMo Code' commandcode 'Command Code' 3>&1 1>&2 2>&3)" || continue
-      provider="$(whiptail --menu 'Provider' 16 64 5 none 'Leave unchanged' tokenharbor 'Token Harbor' openference 'Openference' openrouter 'OpenRouter' 3>&1 1>&2 2>&3)" || continue
+      provider="$(whiptail --menu 'Provider' 16 64 5 none 'Leave unchanged' tokenharbor 'Token Harbor' openference 'Openference' openrouter 'OpenRouter' tokenrouter 'TokenRouter' 3>&1 1>&2 2>&3)" || continue
       show_output python3 "$ROOT/scripts/providers" set "$agent" "$provider" ;;
     apply) if whiptail --yesno 'Apply saved provider selections to live settings?' 10 70; then show_output bash "$ROOT/bootstrap.sh" --providers; fi ;;
     secrets) show_output bash -c '. "$1/lib/log.sh"; . "$1/lib/secrets.sh"; DRY_RUN=1; check_secrets "$1/manifest/secrets.tsv"' _ "$ROOT" ;;

@@ -62,7 +62,7 @@ def main():
     target = config.resolve(strict=True)
     spec = PROVIDERS.get(provider, {})
     base_url = spec.get("anthropic_base_url", "")
-    model = spec.get("model", "gpt-6.1-terra")
+    model = spec.get("claude_model", spec.get("model", "gpt-6.1-terra")) if agent == "claude" else spec.get("model", "gpt-6.1-terra")
     context_window = spec.get("context", 1048576)
     original = target.read_text()
     if agent == "claude":

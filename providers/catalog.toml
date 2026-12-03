@@ -24,3 +24,13 @@ key_file = "openrouter.key"
 env_key = "OPENROUTER_API_KEY"
 model = "recursive/flint-v1.1:free"
 context = 262144
+
+[providers.tokenrouter]
+name = "TokenRouter"
+anthropic_base_url = "https://api.tokenrouter.com"
+openai_base_url = "https://api.tokenrouter.com/v1"
+key_file = "tokenrouter.key"
+env_key = "TOKENROUTER_API_KEY"
+model = "deepseek/deepseek-v4.1-flash-1017-free"
+claude_model = "anthropic/claude-sonnet-4.6"
+context = 128000

@@ -71,7 +71,7 @@ chmod 600 ~/.config/secrets/openrouter.key
 $EDITOR ~/.config/secrets/openrouter.key
 ```
 
-Use `openference.key` and `tokenharbor.key` for the other providers. Put the key in its file; do not commit it or paste it into commands or logs. See [manifest/secrets.tsv](manifest/secrets.tsv) for other expected keys. Provider pricing, model availability and account eligibility can change. Openference may require an eligible plan or credit balance even for a model labelled free.
+Use `openference.key`, `tokenharbor.key`, and `tokenrouter.key` for the other providers. Put the key in its file; do not commit it or paste it into commands or logs. See [manifest/secrets.tsv](manifest/secrets.tsv) for other expected keys. Provider pricing, model availability and account eligibility can change. Openference may require an eligible plan or credit balance even for a model labelled free.
 
 ## Provider switching
 
@@ -83,10 +83,11 @@ openference-claude
 claude
 
 openrouter-codex
+# or: tokenrouter-claude / tokenrouter-codex / tokenrouter-opencode
 codex
 ```
 
-The same `<provider>-<agent>` pattern is available for `claude`, `codex`, `opencode`, `mimo` and `commandcode`, with `openference`, `openrouter` or `tokenharbor` as the provider. These commands change live user settings, preserve unrelated settings and make private backups. Restart an existing session to pick up changes. `openai-codex` selects the built-in OpenAI provider; it still requires OpenAI authentication.
+The same `<provider>-<agent>` pattern is available for `claude`, `codex`, `opencode`, `mimo` and `commandcode`, with `openference`, `openrouter`, `tokenharbor`, or `tokenrouter` as the provider. TokenRouter defaults to `anthropic/claude-sonnet-4.6` for Claude Code and `deepseek/deepseek-v4.1-flash-1017-free` for other agents. The Claude model requires account access; it was not listed by the checked account. Model availability and charges depend on your account. Qwen also requires `TOKENROUTER_API_KEY` in its environment. For Codex and other agents, validate compatibility and account access before relying on the selected model. These commands change live user settings, preserve unrelated settings and make private backups. Restart an existing session to pick up changes. `openai-codex` selects the built-in OpenAI provider; it still requires OpenAI authentication.
 
 For OpenCode, you can also use a launch-specific profile and select a model in the application:
 

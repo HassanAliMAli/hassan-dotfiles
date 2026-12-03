@@ -54,3 +54,9 @@ configs/agents/commandcode/config.json	~/.commandcode/config.json
 configs/agents/commandcode/providers.json	~/.commandcode/providers.json
 configs/agents/mimo/mimocode.json	~/.config/mimocode/mimocode.json
 configs/agents/gemini/settings.json	~/.gemini/settings.json
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenrouter-claude
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenrouter-codex
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenrouter-opencode
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenrouter-qwen
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenrouter-mimo
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenrouter-commandcode
