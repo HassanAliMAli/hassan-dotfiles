@@ -1,0 +1,23 @@
+[Unit]
+Description=Token Harbor alias proxy for Claude Desktop
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.config/tokenharbor/claude-proxy.py
+Environment=PYTHONUNBUFFERED=1
+Environment=TOKENHARBOR_PROXY_HOST=127.0.0.1
+Environment=TOKENHARBOR_PROXY_PORT=8787
+Environment=TOKENHARBOR_PROXY_ALIAS_MODEL=claude-sonnet-5
+Environment=TOKENHARBOR_PROXY_TARGET_MODEL=deepseek-v4.1-flash:free
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadOnlyPaths=%h/.config/secrets/tokenharbor.key
+
+[Install]
+WantedBy=default.target

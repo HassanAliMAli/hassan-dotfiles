@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Install the MCP servers that the shims expect under ~/.local/share/apex-ai.
+# Idempotent: npm and uv replace their own files, and the shims are handled by
+# bootstrap's shims step.
+set -euo pipefail
+
+prefix="${APEX_AI_HOME:-$HOME/.local/share/apex-ai}"
+npm_prefix="$prefix/npm"
+uv_tool_dir="$prefix/uv-tools"
+uv_bin_dir="$prefix/bin"
+
+if ! command -v npm >/dev/null 2>&1; then
+  printf 'install-mcp: npm is required\n' >&2
+  exit 1
+fi
+
+mkdir -p "$npm_prefix" "$uv_bin_dir"
+
+npm install --prefix "$npm_prefix" --no-audit --no-fund \
+  @upstash/context7-mcp@latest \
+  @playwright/mcp@latest \
+  chrome-devtools-mcp@latest
+
+npm install -g --no-audit --no-fund @brave/brave-search-mcp-server@latest
+
+if ! command -v uv >/dev/null 2>&1; then
+  printf 'install-mcp: uv is required for Serena\n' >&2
+  exit 1
+fi
+
+UV_TOOL_DIR="$uv_tool_dir" UV_TOOL_BIN_DIR="$uv_bin_dir" \
+  uv tool install --force serena-agent

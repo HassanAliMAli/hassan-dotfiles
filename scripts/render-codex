@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Seed ~/.codex/config.toml from the tracked source without touching live config.
+
+Codex appends runtime state (for example [projects.*] trust entries) to its live
+config, so the file is rendered rather than symlinked. This command is
+deliberately conservative: it only creates a missing live config. An existing
+file is left byte-for-byte alone unless --force is passed, in which case the
+live file is backed up first.
+"""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import time
+import tomllib
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "configs/agents/codex/config.toml"
+TARGET = Path.home() / ".codex/config.toml"
+
+
+def validate(path):
+    with path.open("rb") as handle:
+        tomllib.load(handle)
+
+
+def atomic_copy(source, target, mode):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".codex-config-", dir=target.parent)
+    try:
+        with os.fdopen(fd, "wb") as output, source.open("rb") as original:
+            shutil.copyfileobj(original, output)
+        os.chmod(temporary, mode)
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def backup(target):
+    candidate = target.with_name(target.name + ".bak." + time.strftime("%Y%m%d-%H%M%S"))
+    while candidate.exists():
+        candidate = candidate.with_name(candidate.name + ".1")
+    shutil.copy2(target, candidate)
+    os.chmod(candidate, 0o600)
+    return candidate
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dry-run", action="store_true", help="print the action only")
+    parser.add_argument("--force", action="store_true", help="replace an existing live config")
+    args = parser.parse_args()
+
+    if not SOURCE.is_file():
+        raise ValueError(f"source not found: {SOURCE}")
+    validate(SOURCE)
+
+    if TARGET.exists() and not args.force:
+        print(f"render-codex: {TARGET} exists; left unchanged (use --force to replace)")
+        return
+
+    action = "replace" if TARGET.exists() else "create"
+    if args.dry_run:
+        print(f"render-codex: would {action} {TARGET} from {SOURCE}")
+        return
+
+    if TARGET.exists():
+        saved = backup(TARGET)
+        print(f"render-codex: backup {saved}")
+    atomic_copy(SOURCE, TARGET, 0o600)
+    print(f"render-codex: {action}d {TARGET}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, tomllib.TOMLDecodeError) as exc:
+        print(f"render-codex: {exc}", file=sys.stderr)
+        sys.exit(1)

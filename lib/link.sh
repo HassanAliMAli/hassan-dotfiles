@@ -42,8 +42,8 @@ link_apply() {
     return 1
   fi
 
-  if [ ! -e "$src" ]; then
-    log_err "source does not exist: $src"
+  if [ ! -f "$src" ]; then
+    log_err "source is not a regular file: $src"
     return 1
   fi
   if ! src_resolved="$(realpath -- "$src")"; then
@@ -74,6 +74,7 @@ link_apply() {
       run rm -f -- "$target" || return 1
     else
       backup="$target.bak.$(date +%Y%m%d-%H%M%S)"
+      while [ -e "$backup" ] || [ -L "$backup" ]; do backup="${backup}.1"; done
       log_info "backing up $target -> $backup"
       run mv -- "$target" "$backup" || return 1
     fi
@@ -81,7 +82,7 @@ link_apply() {
 
   run mkdir -p -- "$(dirname "$target")" || return 1
 
-  if ! rel="$(realpath --relative-to="$(dirname "$target")" "$src_resolved")"; then
+  if ! rel="$(realpath -m --relative-to="$(dirname "$target")" "$src_resolved")"; then
     log_err "cannot compute relative path from $(dirname "$target") to $src_resolved"
     return 1
   fi

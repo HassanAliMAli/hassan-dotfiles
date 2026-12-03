@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Install the latest GitHub MCP server release into ~/.local/bin.
+set -euo pipefail
+
+case "$(uname -m)" in
+  x86_64 | amd64) arch="x86_64" ;;
+  aarch64 | arm64) arch="arm64" ;;
+  *)
+    printf 'install-github-mcp: unsupported architecture: %s\n' "$(uname -m)" >&2
+    exit 1
+    ;;
+esac
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+url="https://github.com/github/github-mcp-server/releases/latest/download/github-mcp-server_Linux_${arch}.tar.gz"
+
+curl -fsSL "$url" -o "$tmp/github-mcp-server.tar.gz"
+tar -xzf "$tmp/github-mcp-server.tar.gz" -C "$tmp"
+install -d -m 755 "$HOME/.local/bin"
+install -m 755 "$tmp/github-mcp-server" "$HOME/.local/bin/github-mcp-server"
+printf 'installed %s\n' "$HOME/.local/bin/github-mcp-server"

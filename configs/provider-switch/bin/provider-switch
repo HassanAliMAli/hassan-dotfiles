@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Select the persistent Claude Code provider without storing credentials."""
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import re
+import tomllib
+import shutil
+import time
+
+ROOT = Path(__file__).resolve().parents[3]
+with (ROOT / "providers/catalog.toml").open("rb") as f:
+    PROVIDERS = tomllib.load(f)["providers"]
+
+
+def save(target, original, output):
+    if output == original:
+        return
+    mode = target.stat().st_mode & 0o777
+    fd, name = tempfile.mkstemp(prefix=".provider-switch-", dir=target.parent)
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(output)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(name, mode)
+        backup_fd, backup = tempfile.mkstemp(prefix=target.name + ".bak." + time.strftime("%Y%m%d-%H%M%S") + ".", dir=target.parent)
+        try:
+            with os.fdopen(backup_fd, "wb") as f:
+                with target.open("rb") as src:
+                    shutil.copyfileobj(src, f)
+            os.chmod(backup, 0o600)
+        except Exception:
+            os.unlink(backup)
+            raise
+        os.replace(name, target)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def main():
+    command = Path(sys.argv[0]).name
+    if command == "provider-switch" and len(sys.argv) == 3:
+        provider, agent = sys.argv[1:]
+    elif len(sys.argv) == 1 and command.rsplit("-", 1)[-1] in ("claude", "codex", "qwen", "mimo", "opencode", "commandcode"):
+        provider, agent = command.rsplit("-", 1)
+    else:
+        raise ValueError("Use PROVIDER-AGENT (claude, codex, qwen, mimo, opencode, commandcode) or provider-switch PROVIDER AGENT")
+    if agent not in ("claude", "codex", "qwen", "mimo", "opencode", "commandcode") or (provider not in PROVIDERS and not (provider == "openai" and agent == "codex")):
+        raise ValueError("Unsupported provider or agent")
+    home = Path.home()
+    key = home / ".config" / "secrets" / (provider + ".key")
+    if provider != "openai" and (not key.is_file() or not os.access(key, os.R_OK) or not key.read_text().strip()):
+        raise ValueError(f"Missing or empty key: {key}")
+    paths = {"claude": ".claude/settings.json", "codex": ".codex/config.toml", "qwen": ".qwen/settings.json", "mimo": ".config/mimocode/mimocode.json", "opencode": ".config/opencode/opencode.json", "commandcode": ".commandcode/config.json"}
+    config = home / paths[agent]
+    if not config.is_file():
+        raise ValueError(f"Settings not found: {config}")
+    target = config.resolve(strict=True)
+    spec = PROVIDERS.get(provider, {})
+    base_url = spec.get("anthropic_base_url", "")
+    model = spec.get("model", "gpt-6.1-terra")
+    context_window = spec.get("context", 1048576)
+    original = target.read_text()
+    if agent == "claude":
+        settings = json.loads(original)
+        if not isinstance(settings, dict) or not isinstance(settings.get("env", {}), dict):
+            raise ValueError("Claude settings must contain an env object")
+        settings["apiKeyHelper"] = f'cat "$HOME/.config/secrets/{provider}.key"'
+        env = settings.setdefault("env", {})
+        env.update({"ANTHROPIC_BASE_URL": base_url, "ANTHROPIC_MODEL": model,
+                    "ANTHROPIC_DEFAULT_HAIKU_MODEL": model,
+                    "ANTHROPIC_DEFAULT_SONNET_MODEL": model,
+                    "ANTHROPIC_DEFAULT_OPUS_MODEL": model,
+                    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(context_window),
+                    "ANTHROPIC_AUTH_TOKEN": "", "ANTHROPIC_API_KEY": ""})
+        settings["model"] = model
+        output = json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
+    elif agent == "commandcode":
+        settings = json.loads(original)
+        provider_path = (home / ".commandcode/providers.json").resolve(strict=True)
+        provider_original = provider_path.read_text()
+        provider_data = json.loads(provider_original)
+        if not isinstance(settings, dict) or not isinstance(provider_data, dict):
+            raise ValueError("Command Code settings must be JSON objects")
+        registry = provider_data.setdefault("provider", {})
+        if not isinstance(registry, dict):
+            raise ValueError("Command Code provider must be an object")
+        provider_id = "hdf-" + provider
+        entry = registry.setdefault(provider_id, {})
+        entry.update({"name": spec["name"], "baseURL": spec["openai_base_url"], "apiKey": "!cat ~/.config/secrets/" + provider + ".key"})
+        entry.setdefault("models", {}).setdefault(model, {}).update({"name": model, "contextWindow": context_window})
+        settings["model"] = f"{provider_id}/{model}"
+        output = json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
+        provider_output = json.dumps(provider_data, indent=2, ensure_ascii=False) + "\n"
+        save(provider_path, provider_original, provider_output)
+    elif agent in ("mimo", "opencode"):
+        settings = json.loads(original)
+        if not isinstance(settings, dict):
+            raise ValueError(f"{agent} settings must be a JSON object")
+        qualified = f"{provider}/{model}"
+        settings["model"] = qualified
+        if agent == "mimo":
+            registry = settings.setdefault("provider", {})
+            if not isinstance(registry, dict):
+                raise ValueError("MiMo provider settings must be an object")
+            entry = registry.setdefault(provider, {})
+            entry.update({"name": spec["name"], "npm": "@ai-sdk/openai-compatible"})
+            options = entry.setdefault("options", {})
+            options.update({"baseURL": spec["openai_base_url"], "apiKey": "{file:~/.config/secrets/" + provider + ".key}"})
+            entry.setdefault("models", {}).setdefault(model, {}).update({"name": model, "limit": {"context": context_window, "output": 16384}})
+        else:
+            registry = settings.setdefault("providers", {})
+            if not isinstance(registry, dict):
+                raise ValueError("OpenCode providers must be an object")
+            entry = registry.setdefault(provider, {})
+            entry.update({"name": spec["name"], "package": "@opencode/ai/providers/openai-compatible"})
+            options = entry.setdefault("settings", {})
+            options.update({"baseURL": spec["openai_base_url"], "apiKey": "{file:~/.config/secrets/" + provider + ".key}"})
+            entry.setdefault("models", {}).setdefault(model, {}).update({"name": model, "limit": {"context": context_window, "output": 16384}})
+        output = json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
+    elif agent == "qwen":
+        settings = json.loads(original)
+        if not isinstance(settings, dict):
+            raise ValueError("Qwen settings must be a JSON object")
+        model_providers = settings.setdefault("modelProviders", {})
+        if not isinstance(model_providers, dict):
+            raise ValueError("Qwen modelProviders must be an object")
+        openai = model_providers.setdefault("openai", [])
+        if not isinstance(openai, list):
+            raise ValueError("Qwen modelProviders.openai must be a list")
+        env_key = spec.get("env_key", provider.upper().replace("-", "_") + "_API_KEY")
+        entry = {"id": model, "name": spec.get("name", provider),
+                 "envKey": env_key, "baseUrl": spec["openai_base_url"]}
+        for index, item in enumerate(openai):
+            if isinstance(item, dict) and item.get("id") == model:
+                openai[index] = {**item, **entry}
+                break
+        else:
+            openai.append(entry)
+        security = settings.setdefault("security", {})
+        if not isinstance(security, dict):
+            raise ValueError("Qwen security settings must be an object")
+        auth = security.setdefault("auth", {})
+        if not isinstance(auth, dict):
+            raise ValueError("Qwen auth settings must be an object")
+        auth["selectedType"] = "openai"
+        model_settings = settings.setdefault("model", {})
+        if not isinstance(model_settings, dict):
+            raise ValueError("Qwen model settings must be an object")
+        model_settings["name"] = model
+        output = json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
+    else:
+        # Keep all unrelated user configuration intact. Use a namespaced provider
+        # block so any existing provider definitions remain untouched.
+        tomllib.loads(original)
+        block_name = "openai" if provider == "openai" else "hdf_" + provider
+        pattern = r'(?ms)^# >>> hdf provider ' + re.escape(provider) + r' >>>\n.*?^# <<< hdf provider ' + re.escape(provider) + r' <<<\n?'
+        cleaned = re.sub(pattern, "", original)
+        match = re.search(r"(?m)^\s*\[", cleaned)
+        pos = match.start() if match else len(cleaned)
+        root, rest = cleaned[:pos], cleaned[pos:]
+        values = [("model", model), ("model_provider", block_name)]
+        if provider != "openai":
+            values.append(("model_context_window", context_window))
+        else:
+            root = re.sub(r"(?m)^\s*model_context_window\s*=.*(?:\n|$)", "", root)
+        for name, value in values:
+            line = f"{name} = {json.dumps(value)}"
+            root, count = re.subn(r"(?m)^\s*" + name + r"\s*=.*$", lambda _: line, root)
+            if not count:
+                root = line + "\n" + root
+        codex_url = spec.get("openai_base_url", "")
+        key_command = f'cat "$HOME/.config/secrets/{provider}.key"'
+        block = (f'\n# >>> hdf provider {provider} >>>\n[model_providers.{block_name}]\n'
+                 f'name = {json.dumps(provider)}\nbase_url = {json.dumps(codex_url)}\nwire_api = "responses"\n'
+                 f'[model_providers.{block_name}.auth]\ncommand = "sh"\n'
+                 f'args = ["-c", {json.dumps(key_command)}]\n# <<< hdf provider {provider} <<<\n')
+        if provider == "openai":
+            block = ""
+        output = root.rstrip() + "\n\n" + rest.strip("\n") + "\n" + block
+        tomllib.loads(output)
+    save(target, original, output)
+    print(f"{agent}: {provider}, model {model}. Start a new {agent} session.")
+    if agent == "claude":
+        print("Claude Desktop is configured separately and was not changed.")
+    if agent == "qwen":
+        print("Qwen reads the provider key from its envKey; export it before starting qwen.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
+        print(f"provider-switch: {exc}", file=sys.stderr)
+        sys.exit(1)

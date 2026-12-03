@@ -1,0 +1,8 @@
+# Explicit selections for `scripts/providers apply`. "none" leaves an agent alone.
+[agents]
+claude = "none"
+codex = "none"
+opencode = "none"
+qwen = "none"
+commandcode = "none"
+mimo = "none"

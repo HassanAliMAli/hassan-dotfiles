@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Remove known third-party model defaults without touching credentials."""
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+import time
+import tomllib
+
+AGENTS = ("claude", "codex", "opencode", "qwen", "commandcode", "mimo", "gemini")
+PATHS = {"claude": ".claude/settings.json", "codex": ".codex/config.toml",
+         "opencode": ".config/opencode/opencode.json", "qwen": ".qwen/settings.json",
+         "commandcode": ".commandcode/config.json", "mimo": ".config/mimocode/mimocode.json",
+         "gemini": ".gemini/settings.json"}
+THIRD_PARTY = ("tokenharbor", "openference", "openrouter", "hdf_", "hdf-")
+CLAUDE_KEYS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+               "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
+               "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_MAX_CONTEXT_TOKENS")
+
+
+def transform(agent, original):
+    if agent == "codex":
+        data = tomllib.loads(original)
+        provider = data.get("model_provider", "openai")
+        if provider != "openai" and not any(provider.startswith(x) for x in THIRD_PARTY):
+            raise ValueError(f"Codex uses an unrecognised provider: {provider}")
+        first = re.search(r"(?m)^[ \t]*\[", original)
+        pos = first.start() if first else len(original)
+        root, rest = original[:pos], original[pos:]
+        for key in ("model", "model_provider", "model_context_window", "model_max_output_tokens"):
+            root = re.sub(r"(?m)^[ \t]*" + key + r"[ \t]*=[^\n]*(?:\n|$)", "", root)
+        # Existing shell injection can override Claude even after its own reset.
+        section = re.compile(r"(?ms)(^\[shell_environment_policy\.set\][^\n]*\n)(.*?)(?=^\[|\Z)")
+        def clean_shell(match):
+            body = match.group(2)
+            for key in CLAUDE_KEYS:
+                body = re.sub(r"(?m)^[ \t]*" + key + r"[ \t]*=[^\n]*(?:\n|$)", "", body)
+            return match.group(1) + body
+        rest = section.sub(clean_shell, rest)
+        output = root + rest
+        tomllib.loads(output)
+        return output
+    data = json.loads(original)
+    if not isinstance(data, dict):
+        raise ValueError(f"{agent} settings are not a JSON object")
+    if agent == "claude":
+        data.pop("model", None)
+        data.pop("apiKeyHelper", None)
+        env = data.get("env", {})
+        if not isinstance(env, dict):
+            raise ValueError("Claude env must be an object")
+        for key in CLAUDE_KEYS:
+            env.pop(key, None)
+    elif agent in ("opencode", "mimo", "commandcode"):
+        model = data.get("model")
+        if isinstance(model, str) and model.startswith(THIRD_PARTY):
+            data.pop("model")
+            if agent == "commandcode":
+                data.pop("localOnly", None)
+    elif agent == "qwen":
+        security = data.get("security", {})
+        if not isinstance(security, dict):
+            raise ValueError("Qwen security settings must be an object")
+        auth = security.get("auth", {})
+        model = data.get("model", {})
+        if not isinstance(auth, dict) or not isinstance(model, dict):
+            raise ValueError("Qwen auth and model settings must be objects")
+        if auth.get("selectedType") == "openai":
+            auth.pop("selectedType", None)
+            model.pop("name", None)
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+
+def main():
+    cmd = Path(sys.argv[0]).name
+    if cmd == "official-all" and len(sys.argv) == 1:
+        agents = AGENTS
+    elif cmd in ("official-agent", "official-agents") and len(sys.argv) == 2 and sys.argv[1] in AGENTS:
+        agents = (sys.argv[1],)
+    else:
+        raise ValueError("Use official-all or official-agent " + "|".join(AGENTS))
+    changes = []
+    selections_path = Path(__file__).resolve().parents[3] / "providers/agents.toml"
+    if selections_path.is_file():
+        selection_old = selections_path.read_text()
+        selection_data = tomllib.loads(selection_old).get("agents", {})
+        selection_new = selection_old
+        for agent in agents:
+            if selection_data.get(agent, "none") != "none":
+                selection_new, count = re.subn(r'(?m)^([ \t]*' + re.escape(agent) + r'[ \t]*=[ \t]*)"[^"\n]*"', r'\1"none"', selection_new)
+                if count != 1:
+                    raise ValueError(f"Cannot safely clear saved selection for {agent}")
+        if selection_new != selection_old:
+            tomllib.loads(selection_new)
+            changes.append(("registry", selections_path, selection_old, selection_new))
+    for agent in agents:
+        path = Path.home() / PATHS[agent]
+        if not path.exists():
+            print(f"{agent}: settings not found; skipped")
+            continue
+        target = path.resolve(strict=True)
+        old = target.read_text()
+        new = transform(agent, old)
+        if agent != "codex" and json.loads(new) == json.loads(old):
+            new = old
+        changes.append((agent, target, old, new))
+    for agent, path, old, new in changes:
+        if new == old:
+            print(f"{agent}: no known third-party default to remove")
+            continue
+        mode = path.stat().st_mode & 0o777
+        fd, tmp = tempfile.mkstemp(prefix=".official-agent-", dir=path.parent)
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write(new)
+                f.flush()
+                os.fsync(f.fileno())
+            os.chmod(tmp, mode)
+            fd, backup = tempfile.mkstemp(prefix=path.name + ".bak." + time.strftime("%Y%m%d-%H%M%S") + ".", dir=path.parent)
+            with os.fdopen(fd, "w") as f:
+                f.write(old)
+            os.replace(tmp, path)
+            print(f"{agent}: cleared known overrides; backup: {backup}")
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+    conflicts = [k for k in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
+                             "ANTHROPIC_MODEL", "OPENAI_BASE_URL", "OPENAI_API_KEY", "OPENAI_MODEL")
+                 if os.environ.get(k)]
+    if conflicts:
+        print("Current terminal has provider environment overrides: " + ", ".join(conflicts))
+        print("Start a clean terminal or unset those variables before signing in.")
+    print("Existing keys and logins were retained. Restart agents and sign in using each agent's official login.")
+    print("Claude Desktop and its proxy are separate and were not changed.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, TypeError) as exc:
+        print(f"official-agents: {exc}", file=sys.stderr)
+        sys.exit(1)

@@ -235,8 +235,9 @@ pkg_apply_manifest() {
         continue
       fi
       log_info "install $name"
-      # shellcheck disable=SC2086  # manifest commands are word-split on purpose
-      if run $install; then
+      # Manifest commands are shell snippets: installers commonly need pipes
+      # and `&&`, so run them through bash rather than word-splitting.
+      if run bash -c "$install"; then
         installed=$((installed + 1))
       else
         log_err "$name: install failed"
@@ -259,8 +260,7 @@ pkg_apply_manifest() {
         continue
       fi
       log_info "update $name"
-      # shellcheck disable=SC2086  # manifest commands are word-split on purpose
-      if run $upd; then
+      if run bash -c "$upd"; then
         updated=$((updated + 1))
       else
         log_err "$name: update failed"

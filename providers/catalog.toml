@@ -1,0 +1,26 @@
+[providers.tokenharbor]
+name = "Token Harbor"
+anthropic_base_url = "https://tokenharbor.ai"
+openai_base_url = "https://tokenharbor.ai/v1"
+key_file = "tokenharbor.key"
+env_key = "TOKENHARBOR_API_KEY"
+model = "deepseek-v4.1-flash:free"
+context = 1048576
+
+[providers.openference]
+name = "Openference"
+anthropic_base_url = "https://api.openference.com"
+openai_base_url = "https://api.openference.com/v1"
+key_file = "openference.key"
+env_key = "OPENFERENCE_API_KEY"
+model = "DeepSeek-V4.1-Flash-1017-Free"
+context = 1048576
+
+[providers.openrouter]
+name = "OpenRouter"
+anthropic_base_url = "https://openrouter.ai/api"
+openai_base_url = "https://openrouter.ai/api/v1"
+key_file = "openrouter.key"
+env_key = "OPENROUTER_API_KEY"
+model = "recursive/flint-v1.1:free"
+context = 262144

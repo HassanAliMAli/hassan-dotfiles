@@ -2,6 +2,34 @@
   "$schema": "https://opencode.ai/config.json",
   "model": "tokenharbor/deepseek-v4.1-flash:free",
   "providers": {
+    "openrouter": {
+      "name": "OpenRouter",
+      "env": ["OPENROUTER_API_KEY"],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://openrouter.ai/api/v1"
+      },
+      "models": {
+        "recursive/flint-v1.1:free": {
+          "name": "Flint (Free)",
+          "limit": {"context": 262144, "output": 16384}
+        }
+      }
+    },
+    "openference": {
+      "name": "Openference",
+      "env": ["OPENFERENCE_API_KEY"],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://api.openference.com/v1"
+      },
+      "models": {
+        "DeepSeek-V4.1-Flash-1017-Free": {
+          "name": "DeepSeek V4.1 Flash 1017 (Free)",
+          "limit": {"context": 1048576, "output": 32000}
+        }
+      }
+    },
     "tokenharbor": {
       "name": "Token Harbor",
       "env": [
@@ -59,7 +87,6 @@
       "cloudflare": {
         "type": "remote",
         "url": "https://mcp.cloudflare.com/mcp",
-        "enabled": true,
         "oauth": {}
       },
       "apex-serena": {
@@ -77,8 +104,7 @@
           "False",
           "--agent-interface",
           "tools"
-        ],
-        "disabled": true
+        ]
       },
       "apex-context7": {
         "type": "local",
@@ -94,8 +120,7 @@
           "--headless",
           "--isolated",
           "--no-usage-statistics"
-        ],
-        "disabled": true
+        ]
       },
       "apex-github": {
         "type": "local",

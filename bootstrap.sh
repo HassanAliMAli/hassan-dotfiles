@@ -2,11 +2,11 @@
 # bootstrap.sh — entrypoint for hassan-dot-files.
 #
 # Derives the repo root from its own location, parses the full flag set, sources
-# the libraries under lib/, and runs the bootstrap steps. Steps are stubs until
-# later tasks implement them.
+# the libraries under lib/, and runs the bootstrap steps.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export REPO_ROOT
 
 # --- Defaults -----------------------------------------------------------------
 DRY_RUN=0        # 1 => print actions, change nothing
@@ -81,75 +81,112 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
-# --- Steps (stubs; implemented in later tasks) --------------------------------
+# --- Steps --------------------------------------------------------------------
 step_os() {
-  log_info "step_os: not implemented yet"
+  if [ -r /etc/os-release ]; then
+    local ID VERSION_ID
+    . /etc/os-release
+    if [ "${ID:-}" != ubuntu ] || [ "${VERSION_ID:-}" != 26.04 ]; then
+      log_warn "Designed for Ubuntu 26.04; detected ${ID:-unknown} ${VERSION_ID:-unknown}"
+    fi
+  else
+    log_warn "Cannot detect operating system"
+  fi
 }
 
 step_packages() {
   local manifest="$REPO_ROOT/manifest/packages.tsv"
-  # The manifest lands in a later task; keep the intermediate state runnable.
   if [ ! -f "$manifest" ]; then
-    log_warn "no packages manifest at $manifest; skipping packages"
-    return 0
+    log_err "no packages manifest at $manifest"
+    return 1
   fi
   # A failed package must not abort the whole bootstrap; report it and let the
   # summary surface the failure. The engine sets PKG_INSTALLED/PKG_UPDATED/
   # PKG_SKIPPED/PKG_FAILED.
   if ! pkg_apply_manifest "$manifest"; then
     log_warn "some packages failed; see messages above"
+    return 1
   fi
 }
 
 step_secrets() {
-  log_info "step_secrets: not implemented yet"
+  check_secrets "$REPO_ROOT/manifest/secrets.tsv"
 }
 
 step_shims() {
-  log_info "step_shims: not implemented yet"
+  local name target failed=0
+  while IFS=$'\t' read -r name target || [ -n "$name" ]; do
+    case "$name" in ''|'#'*) continue;; esac
+    case "$name" in *[!a-zA-Z0-9_.-]*|.|..) log_err "invalid shim name: $name"; failed=1; continue;; esac
+    case "$target" in '~/'*) target="$HOME/${target#\~/}";; *) log_err "invalid shim target: $target"; failed=1; continue;; esac
+    if [ ! -f "$target" ]; then log_warn "shim target missing: $target"; continue; fi
+    link_apply "$target" "$HOME/.local/bin/$name" || failed=1
+  done < "$REPO_ROOT/manifest/shims.tsv"
+  return "$failed"
 }
 
 step_links() {
   local manifest="$REPO_ROOT/manifest/links.tsv"
-  # The manifest lands in a later task; keep the intermediate state runnable.
   if [ ! -f "$manifest" ]; then
-    log_warn "no links manifest at $manifest; skipping links"
-    return 0
+    log_err "no links manifest at $manifest"
+    return 1
   fi
   # A failed link must not abort the whole bootstrap; report it and let the
   # summary surface the failure. The engine sets LINK_OK/LINK_FAILED.
   if ! link_apply_manifest "$manifest"; then
     log_warn "some links failed; see messages above"
+    return 1
+  fi
+}
+
+step_render() {
+  # Codex is rendered, not linked: seed a missing live config from the tracked
+  # source. An existing live file is never touched unless --force is passed.
+  if [ "$DRY_RUN" = 1 ]; then
+    python3 "$REPO_ROOT/scripts/render-codex" --dry-run
+  else
+    python3 "$REPO_ROOT/scripts/render-codex"
   fi
 }
 
 step_providers() {
-  log_info "step_providers: not implemented yet"
+  if [ "$DRY_RUN" = 1 ]; then
+    python3 "$REPO_ROOT/scripts/providers" apply --dry-run
+  else
+    python3 "$REPO_ROOT/scripts/providers" apply
+  fi
 }
 
 step_summary() {
-  log_info "step_summary: not implemented yet"
+  log_info "summary: ${PKG_INSTALLED:-0} installed, ${PKG_UPDATED:-0} updated, ${PKG_FAILED:-0} package failures; ${LINK_OK:-0} links ok, ${LINK_FAILED:-0} link failures; ${SECRETS_MISSING:-0} missing keys"
 }
 
 # --- Main ---------------------------------------------------------------------
 main() {
+  local failed=0
   if [ "$RUN_ALL" = 1 ]; then
     step_os
   fi
   if [ "$RUN_ALL" = 1 ] || [ "$RUN_PACKAGES" = 1 ]; then
-    step_packages
+    step_packages || failed=1
   fi
   if [ "$RUN_ALL" = 1 ]; then
-    step_secrets
-    step_shims
+    step_secrets || failed=1
   fi
+  # Shims are part of linking: `--links` alone must be enough to expose the
+  # MCP binaries on a fresh machine.
   if [ "$RUN_ALL" = 1 ] || [ "$RUN_LINKS" = 1 ]; then
-    step_links
+    step_shims || failed=1
+    step_links || failed=1
+  fi
+  if [ "$RUN_ALL" = 1 ] || [ "$RUN_PROVIDERS" = 1 ]; then
+    step_render || failed=1
   fi
   if [ "$RUN_PROVIDERS" = 1 ]; then
-    step_providers
+    step_providers || failed=1
   fi
   step_summary
+  return "$failed"
 }
 
 main "$@"

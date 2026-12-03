@@ -2,18 +2,31 @@
 git	command -v git	-	sudo apt-get install -y --only-upgrade git	apt	-
 curl	command -v curl	-	sudo apt-get install -y --only-upgrade curl	apt	-
 nushell	command -v nu	sudo apt-get install -y nushell	sudo apt-get install -y --only-upgrade nushell	apt	-
-wezterm	command -v wezterm	-	-	custom	-
+wezterm-nightly	command -v wezterm	curl -fsSL https://apt.fury.io/wez/gpg.key | sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/wezterm-fury.gpg && echo 'deb [signed-by=/usr/share/keyrings/wezterm-fury.gpg] https://apt.fury.io/wez/ * *' | sudo tee /etc/apt/sources.list.d/wezterm.list >/dev/null && sudo apt-get update && sudo apt-get install -y wezterm-nightly	sudo apt-get install -y --only-upgrade wezterm-nightly	apt	-
 ripgrep	command -v rg	sudo apt-get install -y ripgrep	sudo apt-get install -y --only-upgrade ripgrep	apt	-
 fd-find	command -v fdfind	sudo apt-get install -y fd-find	sudo apt-get install -y --only-upgrade fd-find	apt	-
 bat	command -v batcat	sudo apt-get install -y bat	sudo apt-get install -y --only-upgrade bat	apt	-
 eza	command -v eza	sudo apt-get install -y eza	sudo apt-get install -y --only-upgrade eza	apt	-
-starship	command -v starship	-	-	custom	-
+starship	command -v starship || test -x "$HOME/.local/bin/starship"	curl -sS https://starship.rs/install.sh | sh -s -- -y -b "$HOME/.local/bin"	-	custom	-
 zoxide	command -v zoxide	sudo apt-get install -y zoxide	sudo apt-get install -y --only-upgrade zoxide	apt	-
-node	command -v node	-	-	custom	-
+nodejs	command -v node	sudo apt-get install -y nodejs	sudo apt-get install -y --only-upgrade nodejs	apt	-
 python3	command -v python3	-	sudo apt-get install -y --only-upgrade python3	apt	-
 gh	command -v gh	sudo apt-get install -y gh	sudo apt-get install -y --only-upgrade gh	apt	-
 pnpm	command -v pnpm	npm install -g pnpm@latest	npm install -g pnpm@latest	npm-global	-
 wrangler	command -v wrangler	npm install -g wrangler@latest	npm install -g wrangler@latest	npm-global	-
+uv	command -v uv || test -x "$HOME/.local/bin/uv"	curl -LsSf https://astral.sh/uv/install.sh | sh	-	custom	-
 claude	command -v claude	npm install -g @anthropic-ai/claude-code@latest	npm install -g @anthropic-ai/claude-code@latest	npm-global	-
-gemini	command -v gemini	npm install -g @google/gemini-cli@latest	npm install -g @google/gemini-cli@latest	npm-global	-
 codex	command -v codex	npm install -g @openai/codex@latest	npm install -g @openai/codex@latest	npm-global	-
+# gemini CLI is legacy; individual accounts should use antigravity (agy)
+gemini	command -v gemini	npm install -g @google/gemini-cli@latest	npm install -g @google/gemini-cli@latest	npm-global	-
+antigravity	command -v agy || test -x "$HOME/.local/bin/agy"	curl -fsSL https://antigravity.google/cli/install.sh | bash	-	custom	-
+opencode	command -v opencode || test -x "$HOME/.opencode/bin/opencode"	curl -fsSL https://opencode.ai/v2/install | bash	-	custom	-
+qwen	command -v qwen || test -x "$HOME/.local/bin/qwen"	curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash	-	custom	-
+commandcode	command -v commandcode	npm install -g command-code@latest	npm install -g command-code@latest	npm-global	-
+mimo	command -v mimo || test -x "$HOME/.mimocode/bin/mimo"	curl -fsSL https://mimo.xiaomi.com/install | bash	-	custom	-
+context7-mcp	test -x "$HOME/.local/share/apex-ai/npm/node_modules/.bin/context7-mcp"	bash "$REPO_ROOT/scripts/install-mcp"	-	custom	-
+playwright-mcp	test -x "$HOME/.local/share/apex-ai/npm/node_modules/.bin/playwright-mcp"	bash "$REPO_ROOT/scripts/install-mcp"	-	custom	-
+chrome-devtools-mcp	test -x "$HOME/.local/share/apex-ai/npm/node_modules/.bin/chrome-devtools-mcp"	bash "$REPO_ROOT/scripts/install-mcp"	-	custom	-
+serena	test -x "$HOME/.local/share/apex-ai/bin/serena"	bash "$REPO_ROOT/scripts/install-mcp"	-	custom	-
+brave-search-mcp-server	command -v brave-search-mcp-server	npm install -g @brave/brave-search-mcp-server@latest	npm install -g @brave/brave-search-mcp-server@latest	npm-global	-
+github-mcp-server	command -v github-mcp-server || test -x "$HOME/.local/bin/github-mcp-server"	bash "$REPO_ROOT/scripts/install-github-mcp"	-	custom	-

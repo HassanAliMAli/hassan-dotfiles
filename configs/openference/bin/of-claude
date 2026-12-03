@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+key_file="$HOME/.config/secrets/openference.key"
+if [[ ! -r "$key_file" ]]; then
+  printf 'Openference key not found: %s\n' "$key_file" >&2
+  exit 1
+fi
+ANTHROPIC_AUTH_TOKEN="$(tr -d '\r\n' < "$key_file")"
+if [[ -z "$ANTHROPIC_AUTH_TOKEN" ]]; then
+  printf 'Openference key file is empty: %s\n' "$key_file" >&2
+  exit 1
+fi
+unset ANTHROPIC_API_KEY
+export ANTHROPIC_AUTH_TOKEN
+model="${OPENFERENCE_MODEL:-DeepSeek-V4.1-Flash-1017-Free}"
+# Override the existing Token Harbor settings at Claude's CLI settings level.
+settings="$(python3 -c 'import json, sys; m = sys.argv[1]; print(json.dumps({"apiKeyHelper": "", "model": m, "env": {"ANTHROPIC_BASE_URL": "https://api.openference.com", "ANTHROPIC_MODEL": m, "ANTHROPIC_DEFAULT_HAIKU_MODEL": m, "ANTHROPIC_DEFAULT_SONNET_MODEL": m, "ANTHROPIC_DEFAULT_OPUS_MODEL": m}}))' "$model")"
+exec claude --settings "$settings" "$@"
