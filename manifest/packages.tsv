@@ -1,4 +1,5 @@
 # packages: name<TAB>check<TAB>install<TAB>update<TAB>kind<TAB>stale. Use "-" for an empty field.
+whiptail	command -v whiptail	sudo apt-get install -y whiptail	-	apt	-
 git	command -v git	-	sudo apt-get install -y --only-upgrade git	apt	-
 curl	command -v curl	-	sudo apt-get install -y --only-upgrade curl	apt	-
 nushell	command -v nu	sudo apt-get install -y nushell	sudo apt-get install -y --only-upgrade nushell	apt	-

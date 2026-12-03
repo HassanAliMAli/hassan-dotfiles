@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Start Hassan Dotfiles Setup
+Comment=Open the interactive setup menu
+Exec=bash -c "cd -- \"\\$(dirname -- \"\\$1\")\" && exec bash bin/hdf" _ %k
+Icon=utilities-terminal
+Terminal=true
+Categories=System;

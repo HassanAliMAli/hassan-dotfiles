@@ -3,8 +3,18 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 if ! command -v whiptail >/dev/null 2>&1; then
-  printf 'whiptail is not installed. Run %s/bootstrap.sh --help instead.\n' "$ROOT" >&2
-  exit 1
+  printf 'The setup menu needs whiptail. Install it now using apt? [Y/n] '
+  read -r answer || exit 1
+  case "$answer" in ''|y|Y|yes|YES) ;; *) printf 'Setup cancelled.\n'; exit 1 ;; esac
+  if ! command -v apt-get >/dev/null 2>&1 || ! command -v sudo >/dev/null 2>&1; then
+    printf 'Automatic installation requires apt-get and sudo. Install whiptail using your package manager, then try again.\n' >&2
+    exit 1
+  fi
+  printf 'Installing whiptail; sudo may ask for your password.\n'
+  if ! sudo apt-get update || ! sudo apt-get install -y whiptail || ! command -v whiptail >/dev/null 2>&1; then
+    printf 'Could not install whiptail. Check the error above and try again.\n' >&2
+    exit 1
+  fi
 fi
 show_output() {
   local output status=0
@@ -12,12 +22,16 @@ show_output() {
   whiptail --title "Result (exit $status)" --scrolltext --msgbox "$output" 24 90 || true
 }
 while choice="$(whiptail --title 'Hassan dotfiles' --menu 'Choose an action' 22 78 10 \
-  status 'Show provider selections' doctor 'Preview bootstrap, without updates' \
+  setup 'Run complete setup' status 'Show provider selections' doctor 'Preview bootstrap, without updates' \
   links 'Apply managed file links' packages 'Install or update managed tools' \
   providers 'Choose provider for an agent' apply 'Apply selected providers' \
   secrets 'Show key-file presence' official 'Return an agent to official login' \
   quit 'Exit' 3>&1 1>&2 2>&3)"; do
   case "$choice" in
+    setup) if whiptail --yesno 'Run complete setup? Existing files may be backed up and missing tools installed. You may be asked for your password.' 11 70; then
+      bash "$ROOT/bootstrap.sh" --no-update || printf 'Setup finished with errors; review the output above.\n'
+      read -r -p 'Press Enter to return to the menu... ' _
+    fi ;;
     status) show_output python3 "$ROOT/scripts/providers" list ;;
     doctor) show_output bash "$ROOT/bootstrap.sh" --dry-run --no-update ;;
     links) if whiptail --yesno 'Apply links? Existing targets may be backed up.' 10 70; then show_output bash "$ROOT/bootstrap.sh" --links; fi ;;

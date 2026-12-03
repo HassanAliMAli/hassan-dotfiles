@@ -43,7 +43,15 @@ Installation commands may require `sudo`, network access, npm or existing packag
 
 ### Terminal menu
 
-After applying links, make sure `~/.local/bin` is on your `PATH`, install `whiptail` if needed, then run:
+On Ubuntu, open the project folder and double-click **Start Setup.desktop**. If your file manager asks, allow it to launch; some desktops require you to mark the launcher as trusted first. The project folder must remain in place while setup runs. A terminal opens and offers to install `whiptail` using `sudo` if it is missing. Internet access and an administrator password may be required.
+
+Choose **Run complete setup** in the menu to install missing tools and apply the configuration. You can also launch the same menu from a terminal, even before applying links:
+
+```bash
+bash bin/hdf
+```
+
+After applying links, ensure `~/.local/bin` is on your `PATH` and use:
 
 ```bash
 hdf
