@@ -9,6 +9,7 @@ import re
 import tomllib
 import shutil
 import time
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[3]
 with (ROOT / "providers/catalog.toml").open("rb") as f:
@@ -184,6 +185,13 @@ def main():
         output = root.rstrip() + "\n\n" + rest.strip("\n") + "\n" + block
         tomllib.loads(output)
     save(target, original, output)
+    if agent == "opencode" and shutil.which("opencode"):
+        try:
+            result = subprocess.run(["opencode", "reload"], capture_output=True, timeout=20, check=False)
+            if result.returncode:
+                print("OpenCode configuration reload failed; run opencode reload before starting a new session.", file=sys.stderr)
+        except (OSError, subprocess.TimeoutExpired):
+            print("OpenCode configuration reload failed; run opencode reload before starting a new session.", file=sys.stderr)
     print(f"{agent}: {provider}, model {model}. Start a new {agent} session.")
     if agent == "claude":
         print("Claude Desktop is configured separately and was not changed.")
