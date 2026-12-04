@@ -60,7 +60,7 @@ After applying links, ensure `~/.local/bin` is on your `PATH` and use:
 hdf
 ```
 
-The menu can preview setup, apply links, manage packages, inspect key presence, select and apply providers, and restore supported agents to official login. It is a terminal interface, not a graphical desktop app.
+The menu can preview setup, apply links, manage packages, inspect key presence, install and start the Claude Desktop proxy, select and apply providers, and restore supported agents to official login. It is a terminal interface, not a graphical desktop app.
 
 ## API keys
 
