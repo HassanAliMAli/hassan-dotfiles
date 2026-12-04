@@ -63,7 +63,7 @@ def owned_command(name, providers):
 
 def rebuild_manifest(text, providers):
     """Return (new_text, added, removed) with the generated block replaced."""
-    kept, removed = [], []
+    kept, removed, existing = [], [], set(text.splitlines())
     inside = False
     for line in text.splitlines():
         stripped = line.strip()
@@ -85,7 +85,8 @@ def rebuild_manifest(text, providers):
         kept.pop()
     rows = [f"{source}\t{target}" for source, target in link_rows(providers)]
     new_text = "\n".join(kept + ["", MARKER_BEGIN] + rows + [MARKER_END]) + "\n"
-    return new_text, rows, removed
+    added = [row for row in rows if row not in existing]
+    return new_text, added, removed
 
 
 def prune_links(providers, dry_run):
