@@ -6,6 +6,8 @@ from pathlib import Path
 import subprocess
 import sys
 import tomllib
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "lib"))
@@ -18,6 +20,7 @@ from provider_catalog import (  # noqa: E402
     env_map_text,
     link_rows,
     load_catalog,
+    key_path,
 )
 
 CATALOG = ROOT / "providers/catalog.toml"
@@ -138,6 +141,51 @@ def list_tsv(providers):
         print("\t".join(values))
 
 
+def test_provider(args):
+    """Read-only connectivity check; never prints the key or response body."""
+    providers = catalog_only()
+    if args.provider not in providers:
+        print(f"unknown provider: {args.provider}", file=sys.stderr)
+        return 1
+    spec = providers[args.provider]
+    path = key_path(spec)
+    if not path.is_file() or not os.access(path, os.R_OK):
+        print(f"{args.provider}: missing or empty key: {path}", file=sys.stderr)
+        return 1
+    try:
+        key = path.read_text().strip()
+    except OSError as exc:
+        print(f"{args.provider}: missing or empty key: {path} ({exc})", file=sys.stderr)
+        return 1
+    if not key:
+        print(f"{args.provider}: missing or empty key: {path}", file=sys.stderr)
+        return 1
+    url = spec["openai_base_url"].rstrip("/") + "/models"
+    request = Request(url, headers={
+        "Authorization": "Bearer " + key,
+        "User-Agent": "hdf-providers-test",
+    })
+    try:
+        with urlopen(request, timeout=args.timeout) as response:
+            status = response.status
+            response.close()
+        print(f"{args.provider}: reachable (HTTP {status})")
+        return 0
+    except HTTPError as exc:
+        if exc.code in (401, 403):
+            print(f"{args.provider}: auth failed (HTTP {exc.code})", file=sys.stderr)
+            return 1
+        if exc.code in (404, 405):
+            print(f"{args.provider}: reachable; /models not available (HTTP {exc.code})")
+            return 0
+        print(f"{args.provider}: reachable (HTTP {exc.code})")
+        return 0
+    except (URLError, TimeoutError, OSError) as exc:
+        reason = getattr(exc, "reason", exc)
+        print(f"{args.provider}: unreachable: {reason}", file=sys.stderr)
+        return 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -157,7 +205,15 @@ def main():
     add_all = sub.add_parser("add-all")
     add_all.add_argument("--agents", default="codex,qwen,mimo,commandcode")
     add_all.add_argument("--dry-run", action="store_true")
+    test = sub.add_parser("test")
+    test.add_argument("provider")
+    test.add_argument("--timeout", type=float, default=15)
     args = parser.parse_args()
+
+    if args.action == "test":
+        if args.timeout <= 0:
+            raise ValueError("--timeout must be greater than zero")
+        return test_provider(args)
 
     if args.action == "sync":
         if args.dry_run and args.apply:
@@ -233,7 +289,7 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        sys.exit(main())
     except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"providers: {exc}", file=sys.stderr)
         sys.exit(1)
