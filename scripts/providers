@@ -151,8 +151,11 @@ def main():
     sync_parser = sub.add_parser("sync")
     sync_parser.add_argument("--dry-run", action="store_true")
     sync_parser.add_argument("--apply", action="store_true")
+    attach = sub.add_parser("attach")
+    attach.add_argument("--agents", default="codex,qwen,mimo,commandcode")
+    attach.add_argument("--dry-run", action="store_true")
     add_all = sub.add_parser("add-all")
-    add_all.add_argument("--agents", default="codex,opencode,commandcode")
+    add_all.add_argument("--agents", default="codex,qwen,mimo,commandcode")
     add_all.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -166,12 +169,14 @@ def main():
         return
 
     if args.action == "add-all":
+        print("providers: add-all is now attach")
+    if args.action in ("attach", "add-all"):
         providers = catalog_only()
         requested = [name.strip() for name in args.agents.split(",") if name.strip()]
-        supported = {"claude", "codex", "opencode", "commandcode"}
-        unknown = [name for name in requested if name not in supported]
+        unknown = [name for name in requested if name not in PROVIDER_AGENTS]
         if unknown:
-            raise ValueError("Unsupported add-all agent(s): " + ", ".join(unknown))
+            raise ValueError("Unsupported attach agent(s): " + ", ".join(unknown))
+        failed = 0
         for agent in requested:
             if agent == "claude":
                 print("claude: use <provider>-claude; Claude Code keeps one active provider.")
@@ -179,7 +184,14 @@ def main():
             for provider in providers:
                 print(f"{'Would add' if args.dry_run else 'Adding'} {provider} to {agent}", flush=True)
                 if not args.dry_run:
-                    subprocess.run([str(ROOT / "configs/provider-switch/bin/provider-switch"), "--add", provider, agent], check=True)
+                    result = subprocess.run(
+                        [str(ROOT / "configs/provider-switch/bin/provider-switch"), "--add", provider, agent],
+                        check=False,
+                    )
+                    if result.returncode:
+                        failed += 1
+        if failed:
+            raise ValueError(f"{failed} provider definition(s) failed")
         return
 
     providers, agents = load()

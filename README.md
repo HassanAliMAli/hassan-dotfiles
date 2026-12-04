@@ -127,11 +127,11 @@ python3 scripts/providers apply --dry-run
 python3 scripts/providers apply
 
 # Predefine every catalog provider for the multi-provider agents
-python3 scripts/providers add-all --dry-run
-python3 scripts/providers add-all
+python3 scripts/providers attach --dry-run
+python3 scripts/providers attach
 ```
 
-The registry supports Claude Code, Codex, OpenCode, Qwen, MiMo and Command Code; `none` leaves an agent unchanged. Direct switch commands do not update registry selections. `bash bootstrap.sh --providers` first predefines every provider for Codex, OpenCode and Command Code, then applies the saved selections. Qwen reads its selected key from the named environment variable, such as `OPENFERENCE_API_KEY`. Gemini is not provider-switched by this registry.
+`attach` defines providers for Codex, Qwen, MiMo and Command Code without changing their active model; name `opencode` explicitly (`--agents codex,opencode`) to include it. `add-all` remains available as a deprecated alias. The registry supports Claude Code, Codex, OpenCode, Qwen, MiMo and Command Code; `none` leaves an agent unchanged. Direct switch commands do not update registry selections. `bash bootstrap.sh --providers` regenerates provider commands, defines every catalog provider for the default agents, then applies the saved selections. Qwen reads its selected key from the named environment variable, such as `OPENFERENCE_API_KEY`. Gemini is not provider-switched by this registry.
 
 ## Return to official login
 

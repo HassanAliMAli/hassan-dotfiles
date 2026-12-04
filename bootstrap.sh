@@ -154,10 +154,12 @@ step_render() {
 
 step_providers() {
   if [ "$DRY_RUN" = 1 ]; then
-    python3 "$REPO_ROOT/scripts/providers" add-all --dry-run || return 1
+    python3 "$REPO_ROOT/scripts/providers" sync --dry-run || return 1
+    python3 "$REPO_ROOT/scripts/providers" attach --dry-run || return 1
     python3 "$REPO_ROOT/scripts/providers" apply --dry-run
   else
-    python3 "$REPO_ROOT/scripts/providers" add-all || return 1
+    python3 "$REPO_ROOT/scripts/providers" sync --apply || return 1
+    python3 "$REPO_ROOT/scripts/providers" attach || return 1
     python3 "$REPO_ROOT/scripts/providers" apply
   fi
 }
