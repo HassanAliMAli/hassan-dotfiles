@@ -28,7 +28,7 @@ fi
 
 . "$HOME/.local/bin/env"
 
-# Token Harbor API key for login shells, including non-interactive ones.
-if [ -r "$HOME/.config/tokenharbor/env.sh" ]; then
-    . "$HOME/.config/tokenharbor/env.sh"
+# Provider API keys for login shells, including non-interactive ones.
+if [ -r "$HOME/.config/hdf/providers-env.sh" ]; then
+    . "$HOME/.config/hdf/providers-env.sh"
 fi

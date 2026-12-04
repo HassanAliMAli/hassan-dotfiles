@@ -9,12 +9,15 @@ import tempfile
 import time
 import tomllib
 
-AGENTS = ("claude", "codex", "opencode", "qwen", "commandcode", "mimo", "gemini")
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
+from provider_catalog import OFFICIAL_AGENTS, ProviderError, load_catalog  # noqa: E402
+
+AGENTS = OFFICIAL_AGENTS
 PATHS = {"claude": ".claude/settings.json", "codex": ".codex/config.toml",
          "opencode": ".config/opencode/opencode.json", "qwen": ".qwen/settings.json",
          "commandcode": ".commandcode/config.json", "mimo": ".config/mimocode/mimocode.json",
          "gemini": ".gemini/settings.json"}
-THIRD_PARTY = ("tokenharbor", "openference", "openrouter", "tokenrouter", "hdf_", "hdf-")
+THIRD_PARTY = tuple(load_catalog()) + ("hdf_", "hdf-")
 CLAUDE_KEYS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
                "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
                "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_MAX_CONTEXT_TOKENS")
@@ -75,12 +78,26 @@ def transform(agent, original):
 
 def main():
     cmd = Path(sys.argv[0]).name
-    if cmd == "official-all" and len(sys.argv) == 1:
-        agents = AGENTS
-    elif cmd in ("official-agent", "official-agents") and len(sys.argv) == 2 and sys.argv[1] in AGENTS:
-        agents = (sys.argv[1],)
+    args = sys.argv[1:]
+    if cmd in ("official-agent", "official-agents") and args and (
+        args[0] in ("default-all", "official-all")
+        or (args[0].startswith("default-") and args[0][len("default-"):] in AGENTS)
+    ):
+        cmd, args = args[0], args[1:]
+    if cmd == "official-all" and not args:
+        agents = AGENTS                      # legacy: includes OpenCode
+    elif cmd == "default-all" and set(args) <= {"--include-opencode"}:
+        agents = AGENTS if "--include-opencode" in args else tuple(
+            agent for agent in AGENTS if agent != "opencode"
+        )
+    elif cmd.startswith("default-") and cmd[len("default-"):] in AGENTS and not args:
+        agents = (cmd[len("default-"):],)
+    elif cmd in ("official-agent", "official-agents") and len(args) == 1 and args[0] in AGENTS:
+        agents = (args[0],)
     else:
-        raise ValueError("Use official-all or official-agent " + "|".join(AGENTS))
+        raise ValueError(
+            "Use default-AGENT, default-all [--include-opencode], official-agent AGENT, or official-all"
+        )
     changes = []
     selections_path = Path(__file__).resolve().parents[3] / "providers/agents.toml"
     if selections_path.is_file():

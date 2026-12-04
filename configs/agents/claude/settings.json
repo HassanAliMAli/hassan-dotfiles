@@ -1,17 +1,9 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
-  "apiKeyHelper": "tokenharbor-key-helper",
   "env": {
-    "ANTHROPIC_BASE_URL": "https://tokenharbor.ai",
-    "ANTHROPIC_MODEL": "deepseek-v4.1-flash:free",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "deepseek-v4.1-flash:free",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-v4.1-flash:free",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-v4.1-flash:free",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-    "CLAUDE_CODE_ATTRIBUTION_HEADER": "0",
-    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "1000000"
+    "CLAUDE_CODE_ATTRIBUTION_HEADER": "0"
   },
-  "model": "deepseek-v4.1-flash:free",
   "permissions": {
     "defaultMode": "auto"
   },

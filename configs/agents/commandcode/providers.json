@@ -3,7 +3,7 @@
     "tokenharbor": {
       "name": "Token Harbor",
       "baseURL": "https://tokenharbor.ai/v1",
-      "apiKey": "!tokenharbor-key-helper",
+      "apiKey": "!cat ~/.config/secrets/tokenharbor.key",
       "models": {
         "deepseek-v4.1-flash:free": {
           "name": "DeepSeek V4.1 Flash (Free)",
@@ -11,6 +11,50 @@
         },
         "mimo-v2.6-flash:free": {
           "name": "MiMo V2.6 Flash (Free)",
+          "contextWindow": 1048576
+        }
+      }
+    },
+    "openference": {
+      "name": "Openference",
+      "baseURL": "https://api.openference.com/v1",
+      "apiKey": "!cat ~/.config/secrets/openference.key",
+      "models": {
+        "DeepSeek-V4.1-Flash-1017-Free": {
+          "name": "DeepSeek V4.1 Flash 1017 (Free)",
+          "contextWindow": 1048576
+        }
+      }
+    },
+    "openrouter": {
+      "name": "OpenRouter",
+      "baseURL": "https://openrouter.ai/api/v1",
+      "apiKey": "!cat ~/.config/secrets/openrouter.key",
+      "models": {
+        "recursive/flint-v1.1:free": {
+          "name": "Flint (Free)",
+          "contextWindow": 262144
+        }
+      }
+    },
+    "tokenrouter": {
+      "name": "TokenRouter",
+      "baseURL": "https://api.tokenrouter.com/v1",
+      "apiKey": "!cat ~/.config/secrets/tokenrouter.key",
+      "models": {
+        "deepseek/deepseek-v4.1-flash-1017-free": {
+          "name": "DeepSeek V4.1 Flash 1017 (Free)",
+          "contextWindow": 128000
+        }
+      }
+    },
+    "hcnsec": {
+      "name": "HCN Sec",
+      "baseURL": "https://api.hcnsec.cn/v1",
+      "apiKey": "!cat ~/.config/secrets/codecraf.key",
+      "models": {
+        "DeepSeek-V4.1-Flash": {
+          "name": "DeepSeek V4.1 Flash",
           "contextWindow": 1048576
         }
       }

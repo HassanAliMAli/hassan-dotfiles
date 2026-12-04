@@ -34,3 +34,12 @@ env_key = "TOKENROUTER_API_KEY"
 model = "deepseek/deepseek-v4.1-flash-1017-free"
 claude_model = "anthropic/claude-sonnet-4.6"
 context = 128000
+
+[providers.hcnsec]
+name = "HCN Sec"
+anthropic_base_url = "https://api.hcnsec.cn"
+openai_base_url = "https://api.hcnsec.cn/v1"
+key_file = "codecraf.key"
+env_key = "CODECRAFT_API_KEY"
+model = "DeepSeek-V4.1-Flash"
+context = 1048576

@@ -1,6 +1,5 @@
 {
   "$schema": "https://mimo.xiaomi.com/mimocode/config.json",
-  "model": "tokenharbor/deepseek-v4.1-flash:free",
   "provider": {
     "tokenharbor": {
       "name": "Token Harbor",

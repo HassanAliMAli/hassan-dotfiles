@@ -21,12 +21,35 @@ show_output() {
   output="$("$@" 2>&1)" || status=$?
   whiptail --title "Result (exit $status)" --scrolltext --msgbox "$output" 24 90 || true
 }
-while choice="$(whiptail --title 'Hassan dotfiles' --menu 'Choose an action' 22 78 10 \
+reset_agent() {
+  local agent="$1"
+  "$ROOT/configs/provider-switch/bin/official-agents" "default-$agent" \
+    || "$ROOT/configs/provider-switch/bin/official-agents" "$agent"
+}
+choose_provider() {
+  local -a rows=() args=("none" "Leave unchanged")
+  local row id name items height list_height
+  mapfile -t rows < <(python3 "$ROOT/scripts/providers" list --tsv)
+  for row in "${rows[@]}"; do
+    [ -n "$row" ] || continue
+    IFS=$'\t' read -r id name _ <<< "$row"
+    [ -n "$id" ] || continue
+    args+=("$id" "$name")
+  done
+  items=$(( ${#args[@]} / 2 ))
+  height=$(( items + 8 ))
+  [ "$height" -gt 20 ] && height=20
+  list_height=$items
+  [ "$list_height" -gt 12 ] && list_height=12
+  whiptail --title 'Provider' --menu 'Choose a provider' "$height" 78 "$list_height" "${args[@]}" 3>&1 1>&2 2>&3
+}
+while choice="$(whiptail --title 'Hassan dotfiles' --menu 'Choose an action' 26 78 15 \
   setup 'Run complete setup' status 'Show provider selections' doctor 'Preview bootstrap, without updates' \
   links 'Apply managed file links' packages 'Install or update managed tools' \
-  providers 'Choose provider for an agent' apply 'Apply selected providers' \
-  secrets 'Show key-file presence' official 'Return an agent to official login' \
-  quit 'Exit' 3>&1 1>&2 2>&3)"; do
+  providers 'Choose provider for an agent' addprovider 'Add or update an API provider' \
+  sync 'Regenerate provider commands' apply 'Apply selected providers' \
+  defaults 'Return all agents to official login' secrets 'Show key-file presence' \
+  services 'Install and start the Claude proxy' official 'Return an agent to official login' quit 'Exit' 3>&1 1>&2 2>&3)"; do
   case "$choice" in
     setup) if whiptail --yesno 'Run complete setup? Existing files may be backed up and missing tools installed. You may be asked for your password.' 11 70; then
       bash "$ROOT/bootstrap.sh" --no-update || printf 'Setup finished with errors; review the output above.\n'
@@ -38,13 +61,19 @@ while choice="$(whiptail --title 'Hassan dotfiles' --menu 'Choose an action' 22 
     packages) printf 'Package actions may prompt for confirmation.\n'; bash "$ROOT/bootstrap.sh" --packages || true; read -r -p 'Press Enter to continue... ' _ ;;
     providers)
       agent="$(whiptail --menu 'Agent' 17 60 6 claude 'Claude Code' codex 'Codex' opencode 'OpenCode' qwen 'Qwen Code' mimo 'MiMo Code' commandcode 'Command Code' 3>&1 1>&2 2>&3)" || continue
-      provider="$(whiptail --menu 'Provider' 16 64 5 none 'Leave unchanged' tokenharbor 'Token Harbor' openference 'Openference' openrouter 'OpenRouter' tokenrouter 'TokenRouter' 3>&1 1>&2 2>&3)" || continue
+      provider="$(choose_provider)" || continue
       show_output python3 "$ROOT/scripts/providers" set "$agent" "$provider" ;;
+    addprovider)
+      if ! python3 "$ROOT/scripts/providers" add; then printf 'Provider was not added; review the messages above.\n'; fi
+      read -r -p 'Press Enter to return to the menu... ' _ ;;
+    sync) if whiptail --yesno 'Regenerate provider commands and links from the catalog?' 10 78; then show_output python3 "$ROOT/scripts/providers" sync --apply; fi ;;
     apply) if whiptail --yesno 'Apply saved provider selections to live settings?' 10 70; then show_output bash "$ROOT/bootstrap.sh" --providers; fi ;;
+    defaults) if whiptail --yesno 'Return all agents to official login? OpenCode is excluded; reset it separately with default-opencode.' 11 78; then show_output "$ROOT/configs/provider-switch/bin/official-agents" default-all; fi ;;
     secrets) show_output bash -c '. "$1/lib/log.sh"; . "$1/lib/secrets.sh"; DRY_RUN=1; check_secrets "$1/manifest/secrets.tsv"' _ "$ROOT" ;;
+    services) if whiptail --yesno 'Install, enable and start the Claude Desktop proxy?' 10 70; then show_output bash "$ROOT/bootstrap.sh" --services; fi ;;
     official)
       agent="$(whiptail --menu 'Agent' 17 60 8 claude 'Claude Code' codex 'Codex' opencode 'OpenCode' qwen 'Qwen' commandcode 'Command Code' mimo 'MiMo' gemini 'Gemini' 3>&1 1>&2 2>&3)" || continue
-      if whiptail --yesno "Clear known API and model overrides for $agent?" 10 70; then show_output "$ROOT/configs/provider-switch/bin/official-agents" "$agent"; fi ;;
+      if whiptail --yesno "Clear known API and model overrides for $agent?" 10 70; then show_output reset_agent "$agent"; fi ;;
     quit) break ;;
   esac
 done

@@ -1,23 +1,51 @@
 #!/usr/bin/env python3
 """Manage explicitly selected provider defaults without storing credentials."""
 import argparse
+import difflib
 import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import tomllib
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "lib"))
+from provider_catalog import (  # noqa: E402
+    OFFICIAL_AGENTS,
+    PROVIDER_AGENTS,
+    ProviderError,
+    atomic_write,
+    desired_commands,
+    env_map_text,
+    key_path,
+    link_rows,
+    load_catalog,
+    render_catalog,
+    validate_provider,
+)
+
 CATALOG = ROOT / "providers/catalog.toml"
 SELECTIONS = ROOT / "providers/agents.toml"
+LINKS = ROOT / "manifest/links.tsv"
+SECRETS = ROOT / "manifest/secrets.tsv"
+ENV_MAP = Path.home() / ".config/hdf/providers.map"
+DEFAULT_ATTACH_AGENTS = "codex,qwen,mimo,commandcode"
 SUPPORTED = {"claude", "codex", "opencode", "qwen", "mimo", "commandcode"}
 PATHS = {"claude": ".claude/settings.json", "codex": ".codex/config.toml", "opencode": ".config/opencode/opencode.json", "qwen": ".qwen/settings.json", "mimo": ".config/mimocode/mimocode.json", "commandcode": ".commandcode/config.json"}
 
+MARKER_BEGIN = "# >>> generated provider commands (scripts/providers sync) >>>"
+MARKER_END = "# <<< generated provider commands (scripts/providers sync) <<<"
+LEGACY_COMMANDS = {"provider-switch", "official-agent", "official-all", "openai-codex"}
+
+
+def catalog_only():
+    return load_catalog(CATALOG)
+
 
 def load():
-    with CATALOG.open("rb") as f:
-        providers = tomllib.load(f)["providers"]
+    providers = catalog_only()
     with SELECTIONS.open("rb") as f:
         agents = tomllib.load(f)["agents"]
     for agent, provider in agents.items():
@@ -26,21 +54,349 @@ def load():
     return providers, agents
 
 
+def owned_command(name, providers):
+    if name in desired_commands(providers):
+        return True
+    suffix = name[len("default-"):]
+    return name.startswith("default-") and suffix in set(OFFICIAL_AGENTS) | {"all"}
+
+
+def rebuild_manifest(text, providers):
+    """Return (new_text, added, removed) with the generated block replaced."""
+    kept, removed, existing = [], [], set(text.splitlines())
+    inside = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped == MARKER_BEGIN:
+            inside = True
+            continue
+        if stripped == MARKER_END:
+            inside = False
+            continue
+        if inside:
+            continue
+        fields = line.split("\t")
+        target = fields[1] if len(fields) > 1 else ""
+        if target and owned_command(target.rsplit("/", 1)[-1], providers):
+            removed.append(line)
+            continue
+        kept.append(line)
+    while kept and not kept[-1].strip():
+        kept.pop()
+    rows = [f"{source}\t{target}" for source, target in link_rows(providers)]
+    new_text = "\n".join(kept + ["", MARKER_BEGIN] + rows + [MARKER_END]) + "\n"
+    added = [row for row in rows if row not in existing]
+    return new_text, added, removed
+
+
+def prune_links(providers, dry_run):
+    """Remove only generated-command symlinks that resolve into this repo."""
+    bin_dir = Path.home() / ".local" / "bin"
+    if not bin_dir.is_dir():
+        return []
+    owned_sources = {
+        (ROOT / "configs/provider-switch/bin/provider-switch").resolve(),
+        (ROOT / "configs/provider-switch/bin/official-agents").resolve(),
+    }
+    keep = desired_commands(providers) | LEGACY_COMMANDS
+    pruned = []
+    for entry in sorted(bin_dir.iterdir()):
+        if not entry.is_symlink() or entry.name in keep:
+            continue
+        try:
+            target = entry.resolve(strict=True)
+        except OSError:
+            continue
+        if target in owned_sources:
+            pruned.append(entry)
+            if not dry_run:
+                entry.unlink()
+    return pruned
+
+
+def sync(dry_run, apply):
+    providers = catalog_only()
+    old_text = LINKS.read_text() if LINKS.exists() else ""
+    new_text, added, removed = rebuild_manifest(old_text, providers)
+    map_text = env_map_text(providers)
+    map_old = ENV_MAP.read_text() if ENV_MAP.exists() else None
+    pruned = prune_links(providers, dry_run)
+    verb = "Would remove" if dry_run else "Removing"
+    for line in removed:
+        print(f"{verb} stale row: {line}")
+    print(f"{'Would add' if dry_run else 'Adding'} {len(added)} provider command row(s)")
+    if map_old != map_text:
+        print(f"{'Would write' if dry_run else 'Writing'} {ENV_MAP}")
+    for entry in pruned:
+        print(f"{verb} stale link: {entry}")
+    if dry_run:
+        return
+    if new_text != old_text:
+        atomic_write(LINKS, new_text, backup=True)
+    if map_old != map_text:
+        atomic_write(ENV_MAP, map_text, mode=0o600, backup=True)
+    if apply:
+        subprocess.run(["bash", str(ROOT / "bootstrap.sh"), "--links"], check=True)
+
+
+def attach_agents(agents, dry_run):
+    """Define catalog providers for the requested agents without selecting one."""
+    providers = catalog_only()
+    requested = [name.strip() for name in agents.split(",") if name.strip()]
+    unknown = [name for name in requested if name not in PROVIDER_AGENTS]
+    if unknown:
+        raise ValueError("Unsupported attach agent(s): " + ", ".join(unknown))
+    failed = 0
+    for agent in requested:
+        if agent == "claude":
+            print("claude: use <provider>-claude; Claude Code keeps one active provider.")
+            continue
+        for provider in providers:
+            print(f"{'Would add' if dry_run else 'Adding'} {provider} to {agent}", flush=True)
+            if dry_run:
+                continue
+            result = subprocess.run(
+                [str(ROOT / "configs/provider-switch/bin/provider-switch"), "--add", provider, agent],
+                check=False,
+            )
+            if result.returncode:
+                failed += 1
+    return failed
+
+
+def list_tsv(providers):
+    columns = ("id", "name", "anthropic_base_url", "openai_base_url", "key_file",
+               "env_key", "model", "claude_model", "context")
+    for provider_id, spec in providers.items():
+        values = [provider_id] + [str(spec.get(column, "")) for column in columns[1:]]
+        print("\t".join(values))
+
+
+def test_provider(args):
+    """Read-only connectivity check; never prints the key or response body."""
+    providers = catalog_only()
+    if args.provider not in providers:
+        print(f"unknown provider: {args.provider}", file=sys.stderr)
+        return 1
+    spec = providers[args.provider]
+    path = key_path(spec)
+    if not path.is_file() or not os.access(path, os.R_OK):
+        print(f"{args.provider}: missing or empty key: {path}", file=sys.stderr)
+        return 1
+    try:
+        key = path.read_text().strip()
+    except OSError as exc:
+        print(f"{args.provider}: missing or empty key: {path} ({exc})", file=sys.stderr)
+        return 1
+    if not key:
+        print(f"{args.provider}: missing or empty key: {path}", file=sys.stderr)
+        return 1
+    url = spec["openai_base_url"].rstrip("/") + "/models"
+    request = Request(url, headers={
+        "Authorization": "Bearer " + key,
+        "User-Agent": "hdf-providers-test",
+    })
+    try:
+        with urlopen(request, timeout=args.timeout) as response:
+            status = response.status
+            response.close()
+        print(f"{args.provider}: reachable (HTTP {status})")
+        return 0
+    except HTTPError as exc:
+        if exc.code in (401, 403):
+            print(f"{args.provider}: auth failed (HTTP {exc.code})", file=sys.stderr)
+            return 1
+        if exc.code in (404, 405):
+            print(f"{args.provider}: reachable; /models not available (HTTP {exc.code})")
+            return 0
+        print(f"{args.provider}: reachable (HTTP {exc.code})")
+        return 0
+    except (URLError, TimeoutError, OSError) as exc:
+        reason = getattr(exc, "reason", exc)
+        print(f"{args.provider}: unreachable: {reason}", file=sys.stderr)
+        return 1
+
+
+def _ask(flag, label):
+    if not sys.stdin.isatty():
+        raise ProviderError(f"missing required flag --{flag}")
+    try:
+        value = input(f"{label}: ").strip()
+    except EOFError as exc:
+        raise ProviderError(f"missing required flag --{flag}") from exc
+    if not value:
+        raise ProviderError(f"missing required flag --{flag}")
+    return value
+
+
+def _diff(old, new, path):
+    if old == new:
+        return
+    name = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
+    sys.stdout.writelines(difflib.unified_diff(
+        old.splitlines(keepends=True), new.splitlines(keepends=True),
+        fromfile="a/" + name, tofile="b/" + name,
+    ))
+
+
+def add_provider(args):
+    """Collect, validate and record one provider, then generate its commands."""
+    providers = catalog_only()
+    provider_id = args.id or _ask("id", "Provider id")
+    update = provider_id in providers
+    base = dict(providers[provider_id]) if update else {}
+
+    if update:
+        print(f"{provider_id}:")
+        for field, value in base.items():
+            print(f"  {field} = {value}")
+        if not args.yes:
+            if not sys.stdin.isatty():
+                raise ProviderError(f"provider {provider_id} already exists; pass --yes to update")
+            answer = input(f"Update {provider_id}? [y/N] ").strip().lower()
+            if answer not in ("y", "yes"):
+                print(f"{provider_id}: unchanged")
+                return 0
+
+    def value(flag, attribute, label, default=None):
+        given = getattr(args, attribute)
+        if given is not None:
+            return given
+        if update and attribute in base:
+            return base[attribute]
+        if default is not None:
+            return default
+        return _ask(flag, label)
+
+    fields = {
+        "name": value("name", "name", "Display name"),
+        "openai_base_url": value("openai-base-url", "openai_base_url", "OpenAI-compatible base URL"),
+        "key_file": value("key-file", "key_file", "Key file name", provider_id + ".key"),
+        "env_key": value(
+            "env-key", "env_key", "Environment key",
+            provider_id.upper().replace("-", "_") + "_API_KEY",
+        ),
+        "model": value("model", "model", "Default model"),
+        "context": value("context", "context", "Context window", 1048576),
+    }
+    anthropic = args.anthropic_base_url
+    if anthropic is None and update:
+        anthropic = base.get("anthropic_base_url")
+    if anthropic is not None:
+        fields["anthropic_base_url"] = anthropic
+    claude_model = args.claude_model
+    if claude_model is None and update:
+        claude_model = base.get("claude_model")
+    if claude_model is not None:
+        fields["claude_model"] = claude_model
+
+    normalized = validate_provider(provider_id, fields)
+    for other_id, other in providers.items():
+        if other_id != provider_id and other["env_key"] == normalized["env_key"]:
+            raise ProviderError(
+                f"{provider_id}: env_key {normalized['env_key']} is already used by {other_id}"
+            )
+
+    providers[provider_id] = normalized
+    catalog_old = CATALOG.read_text()
+    catalog_new = render_catalog(providers, CATALOG)
+
+    secrets_old = SECRETS.read_text() if SECRETS.exists() else ""
+    key_entry = "~/.config/secrets/" + normalized["key_file"]
+    secrets_new = secrets_old
+    if not any(line.split("\t", 1)[0] == key_entry for line in secrets_old.splitlines()):
+        if secrets_new and not secrets_new.endswith("\n"):
+            secrets_new += "\n"
+        secrets_new += f"{key_entry}\t{normalized['name']} API key\n"
+
+    if args.dry_run:
+        _diff(catalog_old, catalog_new, CATALOG)
+        _diff(secrets_old, secrets_new, SECRETS)
+        return 0
+
+    atomic_write(CATALOG, catalog_new, backup=True)
+    if secrets_new != secrets_old:
+        atomic_write(SECRETS, secrets_new, backup=True)
+
+    sync(False, True)
+    attach_agents(DEFAULT_ATTACH_AGENTS, False)
+
+    key = key_path(normalized)
+    print(f"{'Updated' if update else 'Added'} {provider_id}. Put the key in {key}.")
+    print(f"Test: python3 scripts/providers test {provider_id}")
+    print(f"Use:  {provider_id}-<agent>   then   <agent>")
+    print("Back: default-<agent>")
+    if not key.is_file() or not os.access(key, os.R_OK) or not key.read_text().strip():
+        print(f"missing or empty key: {key}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
-    sub.add_parser("list")
+    listing = sub.add_parser("list")
+    listing.add_argument("--tsv", action="store_true")
     select = sub.add_parser("set")
     select.add_argument("agent")
     select.add_argument("provider")
     apply = sub.add_parser("apply")
     apply.add_argument("--dry-run", action="store_true")
+    sync_parser = sub.add_parser("sync")
+    sync_parser.add_argument("--dry-run", action="store_true")
+    sync_parser.add_argument("--apply", action="store_true")
+    attach = sub.add_parser("attach")
+    attach.add_argument("--agents", default="codex,qwen,mimo,commandcode")
+    attach.add_argument("--dry-run", action="store_true")
+    add_all = sub.add_parser("add-all")
+    add_all.add_argument("--agents", default="codex,qwen,mimo,commandcode")
+    add_all.add_argument("--dry-run", action="store_true")
+    test = sub.add_parser("test")
+    test.add_argument("provider")
+    test.add_argument("--timeout", type=float, default=15)
+    add = sub.add_parser("add")
+    add.add_argument("--id")
+    add.add_argument("--name")
+    add.add_argument("--anthropic-base-url")
+    add.add_argument("--openai-base-url")
+    add.add_argument("--key-file")
+    add.add_argument("--env-key")
+    add.add_argument("--model")
+    add.add_argument("--claude-model")
+    add.add_argument("--context", type=int)
+    add.add_argument("--dry-run", action="store_true")
+    add.add_argument("--yes", action="store_true")
     args = parser.parse_args()
+
+    if args.action == "add":
+        return add_provider(args)
+    if args.action == "test":
+        if args.timeout <= 0:
+            raise ValueError("--timeout must be greater than zero")
+        return test_provider(args)
+
+    if args.action == "sync":
+        if args.dry_run and args.apply:
+            raise ValueError("--dry-run and --apply cannot be combined")
+        sync(args.dry_run, args.apply)
+        return
+    if args.action == "list" and args.tsv:
+        list_tsv(catalog_only())
+        return
+
+    if args.action == "add-all":
+        print("providers: add-all is now attach")
+    if args.action in ("attach", "add-all"):
+        failed = attach_agents(args.agents, args.dry_run)
+        if failed:
+            raise ValueError(f"{failed} provider definition(s) failed")
+        return
+
     providers, agents = load()
     if args.action == "list":
         for name, provider in agents.items():
             print(f"{name}: {provider}" + (" (selection not supported)" if name not in SUPPORTED else ""))
-        print("Available providers: " + ", ".join(sorted(providers)))
+        print("Available providers: " + ", ".join(providers))
         return
     if args.action == "set":
         if args.agent not in SUPPORTED or args.agent not in agents:
@@ -50,15 +406,7 @@ def main():
         agents[args.agent] = args.provider
         content = '# Explicit selections for `scripts/providers apply`. "none" leaves an agent alone.\n[agents]\n'
         content += "".join(f'{name} = "{provider}"\n' for name, provider in agents.items())
-        fd, tmp = tempfile.mkstemp(prefix=".agents-", dir=SELECTIONS.parent)
-        try:
-            with os.fdopen(fd, "w") as f:
-                f.write(content)
-            os.chmod(tmp, SELECTIONS.stat().st_mode & 0o777)
-            os.replace(tmp, SELECTIONS)
-        finally:
-            if os.path.exists(tmp):
-                os.unlink(tmp)
+        atomic_write(SELECTIONS, content, backup=False)
         print(f"Selected {args.agent}: {args.provider}; run providers apply to activate.")
         return
     selected = [(agent, provider) for agent, provider in agents.items() if provider != "none"]
@@ -83,7 +431,7 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        sys.exit(main())
     except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"providers: {exc}", file=sys.stderr)
         sys.exit(1)

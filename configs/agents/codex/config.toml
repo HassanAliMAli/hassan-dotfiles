@@ -1,7 +1,4 @@
 service_tier = "default"
-model = "deepseek-v4.1-flash:free"
-model_provider = "tokenharbor"
-model_context_window = 1048576
 model_reasoning_effort = "medium"
 
 [model_providers.tokenharbor]
@@ -83,11 +80,5 @@ status_line_use_colors = true
 inherit = "core"
 
 [shell_environment_policy.set]
-ANTHROPIC_BASE_URL = "https://tokenharbor.ai"
-ANTHROPIC_MODEL = "deepseek-v4.1-flash:free"
-ANTHROPIC_DEFAULT_OPUS_MODEL = "deepseek-v4.1-flash:free"
-ANTHROPIC_DEFAULT_SONNET_MODEL = "deepseek-v4.1-flash:free"
-ANTHROPIC_DEFAULT_HAIKU_MODEL = "deepseek-v4.1-flash:free"
 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1"
 CLAUDE_CODE_ATTRIBUTION_HEADER = "0"
-CLAUDE_CODE_MAX_CONTEXT_TOKENS = "1000000"
