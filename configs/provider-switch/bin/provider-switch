@@ -215,12 +215,15 @@ def define_codex_provider(provider, spec, model, context_window, home):
     """Write the base provider table and a launchable profile; root stays put."""
     base = home / ".codex" / "config.toml"
     original = base.read_text() if base.exists() else ""
-    cleaned = clean_codex(original, provider).rstrip()
     block = (f"\n# >>> hdf provider {provider} >>>\n" + codex_tables(provider, spec)
              + f"# <<< hdf provider {provider} <<<\n")
-    output = (cleaned + "\n" if cleaned else "") + block
-    tomllib.loads(output)
-    save_new(base, output)
+    # Repeated `providers attach` runs must not rotate the block order.
+    table = f"[model_providers.{provider}]"
+    if block not in original or original.count(table) != 1:
+        cleaned = clean_codex(original, provider).rstrip()
+        output = (cleaned + "\n" if cleaned else "") + block
+        tomllib.loads(output)
+        save_new(base, output)
     profile = write_codex_profile(provider, spec, model, context_window, home)
     print(f"codex: wrote provider block and profile {profile}; active model unchanged.")
 
