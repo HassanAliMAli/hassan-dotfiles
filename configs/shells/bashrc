@@ -119,11 +119,10 @@ fi
 
 . "$HOME/.local/bin/env"
 
-# >>> tokenharbor side-by-side >>>
-if [ -r "$HOME/.config/tokenharbor/env.sh" ]; then
-  . "$HOME/.config/tokenharbor/env.sh"
+# Provider API keys from the generated map (scripts/providers sync).
+if [ -r "$HOME/.config/hdf/providers-env.sh" ]; then
+  . "$HOME/.config/hdf/providers-env.sh"
 fi
-# <<< tokenharbor side-by-side <<<
 
 
 
@@ -143,8 +142,4 @@ fi
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 export CLAUDE_CODE_ATTRIBUTION_HEADER=0
 
-# CodeCraft API key (read from secure file; never commit this file with the key inline)
-if [ -s "$HOME/.config/secrets/codecraf.key" ]; then
-  export CODECRAFT_API_KEY="$(tr -d '\r\n' < "$HOME/.config/secrets/codecraf.key")"
-fi
 export PATH="$HOME/.tokenharbor/bin:$PATH" # tokenharbor cli

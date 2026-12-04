@@ -10,6 +10,7 @@ configs/shells/bashrc	~/.bashrc
 configs/shells/zshrc	~/.zshrc
 configs/shells/zshenv	~/.zshenv
 configs/shells/profile	~/.profile
+configs/shells/providers-env.sh	~/.config/hdf/providers-env.sh
 configs/git/gitconfig	~/.gitconfig
 configs/starship/starship.toml	~/.config/starship.toml
 configs/tokenharbor/env.sh	~/.config/tokenharbor/env.sh

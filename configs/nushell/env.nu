@@ -17,25 +17,31 @@ $env.PATH = (
 )
 
 # --- Secrets ----------------------------------------------------------------
-# CodeCraft API key shared with OpenCode. The key lives outside this repo,
-# chmod 600, and is never committed.
-let codecraf_key_file = ($nu.home-dir | path join ".config" "secrets" "codecraf.key")
-if ($codecraf_key_file | path exists) {
-    let codecraf_key = (open --raw $codecraf_key_file | str trim)
-    if not ($codecraf_key | is-empty) {
-        $env.CODECRAFT_API_KEY = $codecraf_key
+# `python3 scripts/providers sync` writes ~/.config/hdf/providers.map with one
+# `ENV_KEY<TAB>absolute-key-path` line per provider. Keys live outside this
+# repo, chmod 600, and are never committed. Missing files are skipped and an
+# already-set variable is never overwritten.
+let provider_map = ($nu.home-dir | path join ".config" "hdf" "providers.map")
+if ($provider_map | path exists) {
+    let rows = (
+        open --raw $provider_map
+        | lines
+        | parse --regex '^(?<key>[A-Z][A-Z0-9_]*)\t(?<path>/.+)$'
+    )
+    let pairs = (
+        $rows
+        | each {|row|
+            if (($row.key in ($env | columns)) or (not ($row.path | path exists))) {
+                null
+            } else {
+                let value = (open --raw $row.path | str trim)
+                if ($value | is-empty) { null } else { {key: $row.key, value: $value} }
+            }
+        }
+        | where {|pair| $pair != null }
+    )
+    let values = ($pairs | reduce --fold {} {|pair, acc| $acc | upsert $pair.key $pair.value })
+    if not ($values | is-empty) {
+        load-env $values
     }
-}
-
-# Token Harbor API key used by Codex, Qwen Code, Command Code, and OpenCode.
-# The key lives outside this repo, chmod 600, and is never committed.
-let tokenharbor_key_file = ($nu.home-dir | path join ".config" "secrets" "tokenharbor.key")
-if ($tokenharbor_key_file | path exists) {
-    let tokenharbor_key = (open --raw $tokenharbor_key_file | str trim)
-    if not ($tokenharbor_key | is-empty) {
-        $env.TOKENHARBOR_API_KEY = $tokenharbor_key
-    }
-}
-if not ("TOKENHARBOR_MODEL" in $env) {
-    $env.TOKENHARBOR_MODEL = "deepseek-v4.1-flash:free"
 }

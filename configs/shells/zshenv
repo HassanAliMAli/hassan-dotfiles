@@ -1,4 +1,4 @@
-# Token Harbor API key for zsh, including non-interactive shells.
-if [ -r "$HOME/.config/tokenharbor/env.sh" ]; then
-  . "$HOME/.config/tokenharbor/env.sh"
+# Provider API keys for zsh, including non-interactive shells.
+if [ -r "$HOME/.config/hdf/providers-env.sh" ]; then
+  . "$HOME/.config/hdf/providers-env.sh"
 fi
