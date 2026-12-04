@@ -38,6 +38,11 @@ PATHS = {"claude": ".claude/settings.json", "codex": ".codex/config.toml", "open
 MARKER_BEGIN = "# >>> generated provider commands (scripts/providers sync) >>>"
 MARKER_END = "# <<< generated provider commands (scripts/providers sync) <<<"
 LEGACY_COMMANDS = {"provider-switch", "official-agent", "official-all", "openai-codex"}
+# Stale rows using these scripts are removed unless they are hand-written legacy commands.
+SWITCHER_SOURCES = {
+    "configs/provider-switch/bin/provider-switch",
+    "configs/provider-switch/bin/official-agents",
+}
 
 
 def catalog_only():
@@ -76,8 +81,12 @@ def rebuild_manifest(text, providers):
         if inside:
             continue
         fields = line.split("\t")
+        source = fields[0] if len(fields) > 1 else ""
         target = fields[1] if len(fields) > 1 else ""
-        if target and owned_command(target.rsplit("/", 1)[-1], providers):
+        name = target.rsplit("/", 1)[-1]
+        if target and (owned_command(name, providers) or (
+            source in SWITCHER_SOURCES and name not in LEGACY_COMMANDS
+        )):
             removed.append(line)
             continue
         kept.append(line)
@@ -120,6 +129,8 @@ def sync(dry_run, apply):
     new_text, added, removed = rebuild_manifest(old_text, providers)
     map_text = env_map_text(providers)
     map_old = ENV_MAP.read_text() if ENV_MAP.exists() else None
+    map_mode = (ENV_MAP.stat().st_mode & 0o777) if ENV_MAP.exists() else None
+    map_mode_wrong = map_old == map_text and map_mode is not None and map_mode != 0o600
     pruned = prune_links(providers, dry_run)
     verb = "Would remove" if dry_run else "Removing"
     for line in removed:
@@ -127,6 +138,8 @@ def sync(dry_run, apply):
     print(f"{'Would add' if dry_run else 'Adding'} {len(added)} provider command row(s)")
     if map_old != map_text:
         print(f"{'Would write' if dry_run else 'Writing'} {ENV_MAP}")
+    if map_mode_wrong:
+        print(f"{'Would fix' if dry_run else 'Fixing'} permissions on {ENV_MAP}")
     for entry in pruned:
         print(f"{verb} stale link: {entry}")
     if dry_run:
@@ -135,6 +148,8 @@ def sync(dry_run, apply):
         atomic_write(LINKS, new_text, backup=True)
     if map_old != map_text:
         atomic_write(ENV_MAP, map_text, mode=0o600, backup=True)
+    elif map_mode_wrong:
+        ENV_MAP.chmod(0o600)
     if apply:
         subprocess.run(["bash", str(ROOT / "bootstrap.sh"), "--links"], check=True)
 
