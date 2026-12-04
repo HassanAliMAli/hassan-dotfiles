@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Install, enable, restart and health-check the Claude Desktop alias proxy.
+# Idempotent: safe to run from bootstrap on every update.
+set -euo pipefail
+
+UNIT="tokenharbor-claude-proxy.service"
+UNIT_PATH="$HOME/.config/systemd/user/$UNIT"
+DRY_RUN=0
+NO_LINGER=0
+
+usage() {
+  cat <<'EOF'
+Usage: install-claude-proxy [--dry-run] [--no-linger]
+
+Enables and starts the Token Harbor Claude Desktop proxy, then checks
+http://127.0.0.1:8787/health. Linger is enabled best-effort so the user
+service starts at boot; --no-linger skips that step.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dry-run)   DRY_RUN=1 ;;
+    --no-linger) NO_LINGER=1 ;;
+    -h|--help)   usage; exit 0 ;;
+    *) printf 'install-claude-proxy: unknown flag: %s\n' "$1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+run() {
+  printf '+ %s\n' "$*"
+  if [ "$DRY_RUN" = 1 ]; then
+    return 0
+  fi
+  "$@"
+}
+
+if ! systemctl --user show-environment >/dev/null 2>&1; then
+  printf 'install-claude-proxy: user systemd is not available\n' >&2
+  exit 1
+fi
+
+if [ ! -f "$UNIT_PATH" ]; then
+  printf 'install-claude-proxy: unit not found: %s\n' "$UNIT_PATH" >&2
+  printf 'Run bootstrap.sh --links first.\n' >&2
+  exit 1
+fi
+
+run systemctl --user daemon-reload
+run systemctl --user enable "$UNIT"
+run systemctl --user restart "$UNIT"
+
+if [ "$NO_LINGER" = 0 ]; then
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ loginctl enable-linger %s\n' "$USER"
+  elif command -v loginctl >/dev/null 2>&1; then
+    if timeout 10 loginctl enable-linger "$USER" >/dev/null 2>&1; then
+      printf '[ ok ] linger enabled for %s\n' "$USER"
+    else
+      printf '[warn] could not enable linger; the service will start after login\n' >&2
+    fi
+  else
+    printf '[warn] loginctl not found; the service will start after login\n' >&2
+  fi
+fi
+
+if [ "$DRY_RUN" = 1 ]; then
+  printf 'install-claude-proxy: dry-run complete\n'
+  exit 0
+fi
+
+python3 - <<'PY'
+import json
+import sys
+import time
+import urllib.request
+
+url = "http://127.0.0.1:8787/health"
+last = None
+for _ in range(20):
+    try:
+        with urllib.request.urlopen(url, timeout=1) as response:
+            data = json.load(response)
+        print(f"health: ok={data.get('ok')} key_readable={data.get('key_readable')}")
+        if not data.get("key_readable"):
+            print("warning: the proxy is running but the Token Harbor key is missing or unreadable", file=sys.stderr)
+        raise SystemExit(0)
+    except SystemExit:
+        raise
+    except Exception as exc:
+        last = exc
+        time.sleep(0.5)
+print(f"health: no response from {url} ({type(last).__name__})", file=sys.stderr)
+raise SystemExit(1)
+PY

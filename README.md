@@ -11,7 +11,7 @@ A personal, manifest-driven setup for an Ubuntu development machine. It brings t
 | Terminal and shell | WezTerm, Nushell, Bash, Zsh, Starship and Zoxide |
 | Development tools | Git, ripgrep, fd-find, bat, eza, Node.js, Python, GitHub CLI, pnpm, Wrangler and uv |
 | Coding agents | Claude Code, Codex, OpenCode, Qwen Code, Command Code, MiMo Code, Gemini CLI and Antigravity CLI |
-| Provider profiles | Token Harbor, Openference and OpenRouter, plus commands to return supported agents to official login |
+| Provider profiles | Token Harbor, Openference, OpenRouter, HCN Sec and TokenRouter, plus commands to return supported agents to official login |
 | MCP tooling | Context7, Playwright, Chrome DevTools, Serena, Brave Search and GitHub MCP servers |
 | Interface | `hdf`, an interactive terminal menu for common setup and provider operations |
 
@@ -35,9 +35,12 @@ bash bootstrap.sh --packages --no-update
 
 # Apply configuration links and available MCP shims
 bash bootstrap.sh --links
+
+# Install, enable and health-check the Claude Desktop proxy
+bash bootstrap.sh --services
 ```
 
-A full `bash bootstrap.sh` runs the default setup, including package checks, secret checks, links and Codex config seeding. It can offer updates; use `--no-update` to install missing tools only. Provider selections are applied separately. Existing link targets are backed up by default; `--no-backup` removes them instead, so use it only deliberately.
+A full `bash bootstrap.sh` runs the default setup, including package checks, secret checks, links, Codex config seeding and the Claude Desktop proxy service. It can offer updates; use `--no-update` to install missing tools only. Provider selections are applied separately. Existing link targets are backed up by default; `--no-backup` removes them instead, so use it only deliberately.
 
 Installation commands may require `sudo`, network access, npm or existing package sources. The bootstrap reports individual failures in its summary. Inspect the output before relying on the setup.
 
@@ -71,7 +74,7 @@ chmod 600 ~/.config/secrets/openrouter.key
 $EDITOR ~/.config/secrets/openrouter.key
 ```
 
-Use `openference.key`, `tokenharbor.key`, and `tokenrouter.key` for the other providers. Put the key in its file; do not commit it or paste it into commands or logs. See [manifest/secrets.tsv](manifest/secrets.tsv) for other expected keys. Provider pricing, model availability and account eligibility can change. Openference may require an eligible plan or credit balance even for a model labelled free.
+Use `openference.key`, `tokenharbor.key`, `codecraf.key` (HCN Sec), and `tokenrouter.key` for the other providers. Put the key in its file; do not commit it or paste it into commands or logs. See [manifest/secrets.tsv](manifest/secrets.tsv) for other expected keys. Provider pricing, model availability and account eligibility can change. Openference may require an eligible plan or credit balance even for a model labelled free.
 
 ## Provider switching
 
@@ -79,7 +82,7 @@ After linking and adding the relevant key, switch the persistent settings used b
 
 ```bash
 openference-claude
-# or: openrouter-claude / tokenharbor-claude
+# or: openrouter-claude / tokenharbor-claude / hcnsec-claude / tokenrouter-claude
 claude
 
 openrouter-codex
@@ -87,7 +90,20 @@ openrouter-codex
 codex
 ```
 
-The same `<provider>-<agent>` pattern is available for `claude`, `codex`, `opencode`, `mimo` and `commandcode`, with `openference`, `openrouter`, `tokenharbor`, or `tokenrouter` as the provider. TokenRouter defaults to `anthropic/claude-sonnet-4.6` for Claude Code and `deepseek/deepseek-v4.1-flash-1017-free` for other agents. The Claude model requires account access; it was not listed by the checked account. Model availability and charges depend on your account. Qwen also requires `TOKENROUTER_API_KEY` in its environment. For Codex and other agents, validate compatibility and account access before relying on the selected model. These commands change live user settings, preserve unrelated settings and make private backups. Restart an existing session to pick up changes. `openai-codex` selects the built-in OpenAI provider; it still requires OpenAI authentication.
+The same `<provider>-<agent>` pattern is available for `claude`, `opencode`, `mimo` and `commandcode` with every provider, and for `codex` with `openference`, `openrouter`, `tokenharbor` and `tokenrouter`. HCN Sec's `hcnsec-codex` is the profile wrapper shown below. HCN Sec reads `codecraf.key`; the other providers use `<provider>.key`. TokenRouter defaults to `anthropic/claude-sonnet-4.6` for Claude Code and `deepseek/deepseek-v4.1-flash-1017-free` for other agents. The Claude model requires account access; it was not listed by the checked account. Model availability and charges depend on your account. Qwen also requires `TOKENROUTER_API_KEY` in its environment. For Codex and other agents, validate compatibility and account access before relying on the selected model. These commands change live user settings, preserve unrelated settings and make private backups. Restart an existing session to pick up changes. `openai-codex` selects the built-in OpenAI provider; it still requires OpenAI authentication.
+
+Codex also has one-shot profile wrappers that do not change the base `~/.codex/config.toml`:
+
+```bash
+or-codex       # OpenRouter profile
+hcnsec-codex   # HCN Sec profile
+tr-codex       # TokenRouter profile
+```
+
+Codex 0.173 only supports `wire_api = "responses"`; a provider that exposes
+only Chat Completions will reject Codex requests even when its model list is
+valid. The profile files are syntactically valid, but no live Codex inference
+was sent.
 
 For OpenCode, you can also use a launch-specific profile and select a model in the application:
 
@@ -98,7 +114,7 @@ of-opencode   # Openference
 
 Run `/models` in OpenCode to choose a model; use `/connect` to add a provider when needed. The launch-specific wrappers are distinct from the persistent `openference-opencode` and `openrouter-opencode` switch commands.
 
-The tracked defaults currently name `DeepSeek-V4.1-Flash-1017-Free` for Openference, `recursive/flint-v1.1:free` for OpenRouter and `deepseek-v4.1-flash:free` for Token Harbor. Confirm the model and account access with the provider before use. Provider settings and agent compatibility have **not** been verified by a successful live inference request.
+The tracked defaults currently name `DeepSeek-V4.1-Flash-1017-Free` for Openference, `recursive/flint-v1.1:free` for OpenRouter, `deepseek-v4.1-flash:free` for Token Harbor, `DeepSeek-V4.1-Flash` for HCN Sec and `deepseek/deepseek-v4.1-flash-1017-free` for TokenRouter. Confirm the model and account access with the provider before use. Provider settings and agent compatibility have **not** been verified by a successful live inference request.
 
 ### Saved provider selections
 
@@ -109,9 +125,13 @@ python3 scripts/providers list
 python3 scripts/providers set claude openference
 python3 scripts/providers apply --dry-run
 python3 scripts/providers apply
+
+# Predefine every catalog provider for the multi-provider agents
+python3 scripts/providers add-all --dry-run
+python3 scripts/providers add-all
 ```
 
-The registry supports Claude Code, Codex, OpenCode, Qwen, MiMo and Command Code; `none` leaves an agent unchanged. Direct switch commands do not update registry selections. `bash bootstrap.sh --providers` also applies the saved selections. Qwen reads its selected key from the named environment variable, such as `OPENFERENCE_API_KEY`. Gemini is not provider-switched by this registry.
+The registry supports Claude Code, Codex, OpenCode, Qwen, MiMo and Command Code; `none` leaves an agent unchanged. Direct switch commands do not update registry selections. `bash bootstrap.sh --providers` first predefines every provider for Codex, OpenCode and Command Code, then applies the saved selections. Qwen reads its selected key from the named environment variable, such as `OPENFERENCE_API_KEY`. Gemini is not provider-switched by this registry.
 
 ## Return to official login
 
@@ -127,12 +147,18 @@ Environment variables or project and managed settings can still override global 
 
 ## Claude Desktop proxy
 
-The Token Harbor Claude Desktop profile uses a separate loopback alias proxy. On a new machine, after applying links and adding the Token Harbor key, enable its user service if you intend to use that profile:
+The Token Harbor Claude Desktop profile uses a separate loopback alias proxy. On a new machine, after applying links and adding the Token Harbor key, install and start its user service:
 
 ```bash
-systemctl --user daemon-reload
-systemctl --user enable --now tokenharbor-claude-proxy.service
+bash bootstrap.sh --services
+# or directly: scripts/install-claude-proxy
+```
+
+The installer runs `daemon-reload`, enables and restarts the unit, tries to enable systemd linger so it starts at boot without a login, and checks `http://127.0.0.1:8787/health`. If linger is refused by polkit, the service still starts after login; the installer prints a warning instead of failing. A full `bash bootstrap.sh` runs the same step. Check the unit with:
+
+```bash
 systemctl --user status tokenharbor-claude-proxy.service
+journalctl --user -u tokenharbor-claude-proxy.service -f
 ```
 
 This service supports the existing Token Harbor Desktop profile; it is not a general provider proxy. Desktop's third-party inference settings and official account login are managed separately. See the [Token Harbor notes](configs/tokenharbor/README.md) for profile details; those notes include historical machine-specific state, so verify it against your installation.
@@ -153,4 +179,4 @@ secrets/    Secret-handling guidance; keep actual keys outside the repository
 
 Codex's `config.toml` is rendered rather than linked because Codex can append runtime sections. A full bootstrap or `--providers` seeds a missing config but leaves an existing file alone. `python3 scripts/render-codex --force` replaces it after a backup; use that only intentionally.
 
-Run `bash bootstrap.sh --help` for the complete option list. The [Openference notes](configs/openference/README.md) and [Token Harbor notes](configs/tokenharbor/README.md) contain earlier profile details and may describe historical state; use this README and the current manifests for the current bootstrap workflow.
+Run `bash bootstrap.sh --help` for the complete option list. The [Openference notes](configs/openference/README.md), [HCN Sec notes](configs/hcnsec/README.md), [TokenRouter notes](configs/tokenrouter/README.md) and [Token Harbor notes](configs/tokenharbor/README.md) contain provider details; the Token Harbor notes include historical machine-specific state, so verify it against your installation.

@@ -131,6 +131,20 @@ The proxy is installed as the user service
 key from `~/.config/secrets/tokenharbor.key`, accepts only requests carrying
 that key, and never stores the key in the desktop config.
 
+From the repository, install and start it without manual `systemctl` commands:
+
+```sh
+bash bootstrap.sh --services
+# or directly:
+scripts/install-claude-proxy
+```
+
+The installer enables and restarts the unit, tries `loginctl enable-linger` so
+it starts at boot without a login, and checks `/health`. If linger is refused
+by polkit, it prints a warning and the service starts after login instead. A
+full `bash bootstrap.sh` runs the same step. `--dry-run` and `--no-linger` are
+available on the installer.
+
 1. Run `claude-desktop` and do not sign in.
 2. Open `Help -> Troubleshooting -> Enable Developer Mode`.
 3. Open `Developer -> Configure Third-Party Inference...`.
@@ -149,6 +163,7 @@ The applied configuration is also stored in
 Check the proxy with:
 
 ```sh
+bash bootstrap.sh --services
 systemctl --user status tokenharbor-claude-proxy.service
 journalctl --user -u tokenharbor-claude-proxy.service -f
 ```

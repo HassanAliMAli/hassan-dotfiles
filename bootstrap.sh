@@ -18,6 +18,7 @@ SKIP=''          # comma-separated package deny-list
 RUN_PACKAGES=0   # subset: run only the packages step
 RUN_LINKS=0      # subset: run only the links step
 RUN_PROVIDERS=0  # subset: run only the providers step
+RUN_SERVICES=0   # subset: run only the user-service step
 RUN_ALL=1        # default: everything except providers
 
 # --- Libraries ----------------------------------------------------------------
@@ -47,6 +48,7 @@ Options:
   --packages       Run only the packages step
   --links          Run only the links step
   --providers      Run only the providers step
+  --services       Run only the Claude Desktop proxy service step
   --all            Run everything except providers (default)
   -h, --help       Show this help and exit
 EOF
@@ -71,6 +73,7 @@ while [ "$#" -gt 0 ]; do
     --packages)   RUN_PACKAGES=1; RUN_ALL=0 ;;
     --links)      RUN_LINKS=1; RUN_ALL=0 ;;
     --providers)  RUN_PROVIDERS=1; RUN_ALL=0 ;;
+    --services)   RUN_SERVICES=1; RUN_ALL=0 ;;
     --all)        RUN_ALL=1 ;;
     -h|--help)    usage; exit 0 ;;
     *)
@@ -151,9 +154,24 @@ step_render() {
 
 step_providers() {
   if [ "$DRY_RUN" = 1 ]; then
+    python3 "$REPO_ROOT/scripts/providers" add-all --dry-run || return 1
     python3 "$REPO_ROOT/scripts/providers" apply --dry-run
   else
+    python3 "$REPO_ROOT/scripts/providers" add-all || return 1
     python3 "$REPO_ROOT/scripts/providers" apply
+  fi
+}
+
+step_services() {
+  local script="$REPO_ROOT/scripts/install-claude-proxy"
+  if [ ! -x "$script" ]; then
+    log_err "missing executable: $script"
+    return 1
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    "$script" --dry-run
+  else
+    "$script"
   fi
 }
 
@@ -184,6 +202,9 @@ main() {
   fi
   if [ "$RUN_PROVIDERS" = 1 ]; then
     step_providers || failed=1
+  fi
+  if [ "$RUN_ALL" = 1 ] || [ "$RUN_SERVICES" = 1 ]; then
+    step_services || failed=1
   fi
   step_summary
   return "$failed"

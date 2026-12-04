@@ -41,6 +41,13 @@ configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-opencode
 configs/provider-switch/bin/provider-switch	~/.local/bin/openference-commandcode
 configs/provider-switch/bin/provider-switch	~/.local/bin/openrouter-commandcode
 configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-commandcode
+configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-claude
+configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-opencode
+configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-commandcode
+configs/hcnsec/bin/claude-relay	~/.local/bin/claude-relay
+configs/hcnsec/bin/hcnsec-codex	~/.local/bin/hcnsec-codex
+configs/openrouter/bin/or-codex	~/.local/bin/or-codex
+configs/tokenrouter/bin/tr-codex	~/.local/bin/tr-codex
 configs/provider-switch/bin/provider-switch	~/.local/bin/openai-codex
 configs/provider-switch/bin/provider-switch	~/.local/bin/provider-switch
 configs/provider-switch/bin/official-agents	~/.local/bin/official-all

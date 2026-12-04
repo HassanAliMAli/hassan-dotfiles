@@ -1,44 +1,46 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "tokenharbor/deepseek-v4.1-flash:free",
   "providers": {
     "openrouter": {
       "name": "OpenRouter",
-      "env": ["OPENROUTER_API_KEY"],
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": {
-        "baseURL": "https://openrouter.ai/api/v1"
+        "baseURL": "https://openrouter.ai/api/v1",
+        "apiKey": "{file:~/.config/secrets/openrouter.key}"
       },
       "models": {
         "recursive/flint-v1.1:free": {
           "name": "Flint (Free)",
-          "limit": {"context": 262144, "output": 16384}
+          "limit": {
+            "context": 262144,
+            "output": 16384
+          }
         }
       }
     },
     "openference": {
       "name": "Openference",
-      "env": ["OPENFERENCE_API_KEY"],
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": {
-        "baseURL": "https://api.openference.com/v1"
+        "baseURL": "https://api.openference.com/v1",
+        "apiKey": "{file:~/.config/secrets/openference.key}"
       },
       "models": {
         "DeepSeek-V4.1-Flash-1017-Free": {
           "name": "DeepSeek V4.1 Flash 1017 (Free)",
-          "limit": {"context": 1048576, "output": 32000}
+          "limit": {
+            "context": 1048576,
+            "output": 32000
+          }
         }
       }
     },
     "tokenharbor": {
       "name": "Token Harbor",
-      "env": [
-        "TOKENHARBOR_API_KEY"
-      ],
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": {
         "baseURL": "https://tokenharbor.ai/v1",
-        "apiKey": "{env:TOKENHARBOR_API_KEY}"
+        "apiKey": "{file:~/.config/secrets/tokenharbor.key}"
       },
       "models": {
         "deepseek-v4.1-flash:free": {
@@ -53,6 +55,40 @@
           "limit": {
             "context": 1048576,
             "output": 32000
+          }
+        }
+      }
+    },
+    "tokenrouter": {
+      "name": "TokenRouter",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://api.tokenrouter.com/v1",
+        "apiKey": "{file:~/.config/secrets/tokenrouter.key}"
+      },
+      "models": {
+        "deepseek/deepseek-v4.1-flash-1017-free": {
+          "name": "DeepSeek V4.1 Flash 1017 (Free)",
+          "limit": {
+            "context": 128000,
+            "output": 16384
+          }
+        }
+      }
+    },
+    "hcnsec": {
+      "name": "HCN Sec",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://api.hcnsec.cn/v1",
+        "apiKey": "{file:~/.config/secrets/codecraf.key}"
+      },
+      "models": {
+        "DeepSeek-V4.1-Flash": {
+          "name": "DeepSeek V4.1 Flash",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
           }
         }
       }

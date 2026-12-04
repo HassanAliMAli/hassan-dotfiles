@@ -35,6 +35,9 @@ def main():
     select.add_argument("provider")
     apply = sub.add_parser("apply")
     apply.add_argument("--dry-run", action="store_true")
+    add_all = sub.add_parser("add-all")
+    add_all.add_argument("--agents", default="codex,opencode,commandcode")
+    add_all.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     providers, agents = load()
     if args.action == "list":
@@ -60,6 +63,21 @@ def main():
             if os.path.exists(tmp):
                 os.unlink(tmp)
         print(f"Selected {args.agent}: {args.provider}; run providers apply to activate.")
+        return
+    if args.action == "add-all":
+        requested = [name.strip() for name in args.agents.split(",") if name.strip()]
+        supported = {"claude", "codex", "opencode", "commandcode"}
+        unknown = [name for name in requested if name not in supported]
+        if unknown:
+            raise ValueError("Unsupported add-all agent(s): " + ", ".join(unknown))
+        for agent in requested:
+            if agent == "claude":
+                print("claude: use <provider>-claude; Claude Code keeps one active provider.")
+                continue
+            for provider in sorted(providers):
+                print(f"{'Would add' if args.dry_run else 'Adding'} {provider} to {agent}", flush=True)
+                if not args.dry_run:
+                    subprocess.run([str(ROOT / "configs/provider-switch/bin/provider-switch"), "--add", provider, agent], check=True)
         return
     selected = [(agent, provider) for agent, provider in agents.items() if provider != "none"]
     if any(agent == "codex" for agent, _ in selected):
