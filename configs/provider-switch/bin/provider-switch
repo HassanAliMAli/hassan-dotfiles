@@ -80,7 +80,10 @@ def qwen_entry(settings, provider, spec, model):
     entry = {"id": model, "name": spec.get("name", provider),
              "envKey": env_key, "baseUrl": spec["openai_base_url"]}
     for index, item in enumerate(openai):
-        if isinstance(item, dict) and item.get("id") == model:
+        # A model id can be offered by more than one provider. Match the
+        # connection too so attaching one provider never overwrites another.
+        if (isinstance(item, dict) and item.get("id") == model
+                and item.get("envKey") == env_key):
             openai[index] = {**item, **entry}
             break
     else:
@@ -309,7 +312,7 @@ def main():
     home = Path.home()
     spec = PROVIDERS.get(provider, {})
     key = home / ".config" / "secrets" / key_name(spec, provider)
-    if provider != "openai" and (not key.is_file() or not os.access(key, os.R_OK) or not key.read_text().strip()):
+    if not add_mode and provider != "openai" and (not key.is_file() or not os.access(key, os.R_OK) or not key.read_text().strip()):
         raise ValueError(f"Missing or empty key: {key}")
     paths = {"claude": ".claude/settings.json", "codex": ".codex/config.toml", "qwen": ".qwen/settings.json", "mimo": ".config/mimocode/mimocode.json", "opencode": ".config/opencode/opencode.json", "commandcode": ".commandcode/config.json"}
     config = home / paths[agent]

@@ -17,7 +17,11 @@ PATHS = {"claude": ".claude/settings.json", "codex": ".codex/config.toml",
          "opencode": ".config/opencode/opencode.json", "qwen": ".qwen/settings.json",
          "commandcode": ".commandcode/config.json", "mimo": ".config/mimocode/mimocode.json",
          "gemini": ".gemini/settings.json"}
-THIRD_PARTY = tuple(load_catalog()) + ("hdf_", "hdf-")
+try:
+    THIRD_PARTY = tuple(load_catalog()) + ("hdf_", "hdf-")
+except (ProviderError, OSError) as exc:
+    print(f"official-agents: {exc}", file=sys.stderr)
+    sys.exit(1)
 CLAUDE_KEYS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
                "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
                "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_MAX_CONTEXT_TOKENS")
