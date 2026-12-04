@@ -79,6 +79,11 @@ def transform(agent, original):
 def main():
     cmd = Path(sys.argv[0]).name
     args = sys.argv[1:]
+    if cmd in ("official-agent", "official-agents") and args and (
+        args[0] in ("default-all", "official-all")
+        or (args[0].startswith("default-") and args[0][len("default-"):] in AGENTS)
+    ):
+        cmd, args = args[0], args[1:]
     if cmd == "official-all" and not args:
         agents = AGENTS                      # legacy: includes OpenCode
     elif cmd == "default-all" and set(args) <= {"--include-opencode"}:
