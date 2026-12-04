@@ -5,19 +5,39 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "lib"))
+from provider_catalog import (  # noqa: E402
+    OFFICIAL_AGENTS,
+    PROVIDER_AGENTS,
+    ProviderError,
+    atomic_write,
+    desired_commands,
+    env_map_text,
+    link_rows,
+    load_catalog,
+)
+
 CATALOG = ROOT / "providers/catalog.toml"
 SELECTIONS = ROOT / "providers/agents.toml"
+LINKS = ROOT / "manifest/links.tsv"
+ENV_MAP = Path.home() / ".config/hdf/providers.map"
 SUPPORTED = {"claude", "codex", "opencode", "qwen", "mimo", "commandcode"}
 PATHS = {"claude": ".claude/settings.json", "codex": ".codex/config.toml", "opencode": ".config/opencode/opencode.json", "qwen": ".qwen/settings.json", "mimo": ".config/mimocode/mimocode.json", "commandcode": ".commandcode/config.json"}
 
+MARKER_BEGIN = "# >>> generated provider commands (scripts/providers sync) >>>"
+MARKER_END = "# <<< generated provider commands (scripts/providers sync) <<<"
+LEGACY_COMMANDS = {"provider-switch", "official-agent", "official-all", "openai-codex"}
+
+
+def catalog_only():
+    return load_catalog(CATALOG)
+
 
 def load():
-    with CATALOG.open("rb") as f:
-        providers = tomllib.load(f)["providers"]
+    providers = catalog_only()
     with SELECTIONS.open("rb") as f:
         agents = tomllib.load(f)["agents"]
     for agent, provider in agents.items():
@@ -26,45 +46,127 @@ def load():
     return providers, agents
 
 
+def owned_command(name, providers):
+    if name in desired_commands(providers):
+        return True
+    suffix = name[len("default-"):]
+    return name.startswith("default-") and suffix in set(OFFICIAL_AGENTS) | {"all"}
+
+
+def rebuild_manifest(text, providers):
+    """Return (new_text, added, removed) with the generated block replaced."""
+    kept, removed = [], []
+    inside = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped == MARKER_BEGIN:
+            inside = True
+            continue
+        if stripped == MARKER_END:
+            inside = False
+            continue
+        if inside:
+            continue
+        fields = line.split("\t")
+        target = fields[1] if len(fields) > 1 else ""
+        if target and owned_command(target.rsplit("/", 1)[-1], providers):
+            removed.append(line)
+            continue
+        kept.append(line)
+    while kept and not kept[-1].strip():
+        kept.pop()
+    rows = [f"{source}\t{target}" for source, target in link_rows(providers)]
+    new_text = "\n".join(kept + ["", MARKER_BEGIN] + rows + [MARKER_END]) + "\n"
+    return new_text, rows, removed
+
+
+def prune_links(providers, dry_run):
+    """Remove only generated-command symlinks that resolve into this repo."""
+    bin_dir = Path.home() / ".local" / "bin"
+    if not bin_dir.is_dir():
+        return []
+    owned_sources = {
+        (ROOT / "configs/provider-switch/bin/provider-switch").resolve(),
+        (ROOT / "configs/provider-switch/bin/official-agents").resolve(),
+    }
+    keep = desired_commands(providers) | LEGACY_COMMANDS
+    pruned = []
+    for entry in sorted(bin_dir.iterdir()):
+        if not entry.is_symlink() or entry.name in keep:
+            continue
+        try:
+            target = entry.resolve(strict=True)
+        except OSError:
+            continue
+        if target in owned_sources:
+            pruned.append(entry)
+            if not dry_run:
+                entry.unlink()
+    return pruned
+
+
+def sync(args):
+    providers = catalog_only()
+    old_text = LINKS.read_text() if LINKS.exists() else ""
+    new_text, added, removed = rebuild_manifest(old_text, providers)
+    map_text = env_map_text(providers)
+    map_old = ENV_MAP.read_text() if ENV_MAP.exists() else None
+    pruned = prune_links(providers, args.dry_run)
+    verb = "Would remove" if args.dry_run else "Removing"
+    for line in removed:
+        print(f"{verb} stale row: {line}")
+    print(f"{'Would add' if args.dry_run else 'Adding'} {len(added)} provider command row(s)")
+    if map_old != map_text:
+        print(f"{'Would write' if args.dry_run else 'Writing'} {ENV_MAP}")
+    for entry in pruned:
+        print(f"{verb} stale link: {entry}")
+    if args.dry_run:
+        return
+    if new_text != old_text:
+        atomic_write(LINKS, new_text, backup=True)
+    if map_old != map_text:
+        atomic_write(ENV_MAP, map_text, mode=0o600, backup=True)
+    if args.apply:
+        subprocess.run(["bash", str(ROOT / "bootstrap.sh"), "--links"], check=True)
+
+
+def list_tsv(providers):
+    columns = ("id", "name", "anthropic_base_url", "openai_base_url", "key_file",
+               "env_key", "model", "claude_model", "context")
+    for provider_id, spec in providers.items():
+        values = [provider_id] + [str(spec.get(column, "")) for column in columns[1:]]
+        print("\t".join(values))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
-    sub.add_parser("list")
+    listing = sub.add_parser("list")
+    listing.add_argument("--tsv", action="store_true")
     select = sub.add_parser("set")
     select.add_argument("agent")
     select.add_argument("provider")
     apply = sub.add_parser("apply")
     apply.add_argument("--dry-run", action="store_true")
+    sync_parser = sub.add_parser("sync")
+    sync_parser.add_argument("--dry-run", action="store_true")
+    sync_parser.add_argument("--apply", action="store_true")
     add_all = sub.add_parser("add-all")
     add_all.add_argument("--agents", default="codex,opencode,commandcode")
     add_all.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
-    providers, agents = load()
-    if args.action == "list":
-        for name, provider in agents.items():
-            print(f"{name}: {provider}" + (" (selection not supported)" if name not in SUPPORTED else ""))
-        print("Available providers: " + ", ".join(sorted(providers)))
+
+    if args.action == "sync":
+        if args.dry_run and args.apply:
+            raise ValueError("--dry-run and --apply cannot be combined")
+        sync(args)
         return
-    if args.action == "set":
-        if args.agent not in SUPPORTED or args.agent not in agents:
-            raise ValueError(f"Selection is not implemented for {args.agent}")
-        if args.provider != "none" and args.provider not in providers:
-            raise ValueError(f"Unknown provider: {args.provider}")
-        agents[args.agent] = args.provider
-        content = '# Explicit selections for `scripts/providers apply`. "none" leaves an agent alone.\n[agents]\n'
-        content += "".join(f'{name} = "{provider}"\n' for name, provider in agents.items())
-        fd, tmp = tempfile.mkstemp(prefix=".agents-", dir=SELECTIONS.parent)
-        try:
-            with os.fdopen(fd, "w") as f:
-                f.write(content)
-            os.chmod(tmp, SELECTIONS.stat().st_mode & 0o777)
-            os.replace(tmp, SELECTIONS)
-        finally:
-            if os.path.exists(tmp):
-                os.unlink(tmp)
-        print(f"Selected {args.agent}: {args.provider}; run providers apply to activate.")
+    if args.action == "list" and args.tsv:
+        list_tsv(catalog_only())
         return
+
     if args.action == "add-all":
+        providers = catalog_only()
         requested = [name.strip() for name in args.agents.split(",") if name.strip()]
         supported = {"claude", "codex", "opencode", "commandcode"}
         unknown = [name for name in requested if name not in supported]
@@ -74,10 +176,28 @@ def main():
             if agent == "claude":
                 print("claude: use <provider>-claude; Claude Code keeps one active provider.")
                 continue
-            for provider in sorted(providers):
+            for provider in providers:
                 print(f"{'Would add' if args.dry_run else 'Adding'} {provider} to {agent}", flush=True)
                 if not args.dry_run:
                     subprocess.run([str(ROOT / "configs/provider-switch/bin/provider-switch"), "--add", provider, agent], check=True)
+        return
+
+    providers, agents = load()
+    if args.action == "list":
+        for name, provider in agents.items():
+            print(f"{name}: {provider}" + (" (selection not supported)" if name not in SUPPORTED else ""))
+        print("Available providers: " + ", ".join(providers))
+        return
+    if args.action == "set":
+        if args.agent not in SUPPORTED or args.agent not in agents:
+            raise ValueError(f"Selection is not implemented for {args.agent}")
+        if args.provider != "none" and args.provider not in providers:
+            raise ValueError(f"Unknown provider: {args.provider}")
+        agents[args.agent] = args.provider
+        content = '# Explicit selections for `scripts/providers apply`. "none" leaves an agent alone.\n[agents]\n'
+        content += "".join(f'{name} = "{provider}"\n' for name, provider in agents.items())
+        atomic_write(SELECTIONS, content, backup=False)
+        print(f"Selected {args.agent}: {args.provider}; run providers apply to activate.")
         return
     selected = [(agent, provider) for agent, provider in agents.items() if provider != "none"]
     if any(agent == "codex" for agent, _ in selected):
