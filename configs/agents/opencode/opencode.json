@@ -164,6 +164,32 @@
           "github-mcp-server",
           "stdio"
         ]
+      },
+      "rea": {
+        "type": "local",
+        "command": [
+          "/usr/bin/node",
+          "/home/hassanalimali/.npm-global/bin/rea",
+          "mcp"
+        ],
+        "environment": {
+          "PATH": "/home/hassanalimali/.opencode/bin:/home/hassanalimali/.mimocode/bin:/home/hassanalimali/.local/bin:/home/hassanalimali/.npm-global/bin:/home/hassanalimali/.cargo/bin:/home/hassanalimali/.local/opt/wabt/bin:/home/hassanalimali/.local/share/pnpm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+          "JAVA_HOME": "/home/hassanalimali/.local/opt/jdk-25",
+          "REA_APKTOOL_COMMAND": "/home/hassanalimali/.local/bin/apktool",
+          "REA_WABT_BIN_DIRECTORY": "/home/hassanalimali/.local/opt/wabt/bin",
+          "REA_YARA_COMMAND": "/home/hassanalimali/.local/bin/yara",
+          "REA_BINWALK_COMMAND": "/home/hassanalimali/.local/bin/binwalk",
+          "REA_UNBLOB_COMMAND": "/home/hassanalimali/.local/bin/unblob",
+          "REA_PWNTOOLS_PYTHON": "/home/hassanalimali/.local/opt/venv-pwntools/bin/python",
+          "REA_TSHARK_COMMAND": "/home/hassanalimali/.local/bin/tshark",
+          "REA_CAPINFOS_COMMAND": "/home/hassanalimali/.local/bin/capinfos",
+          "REA_SIGROK_COMMAND": "/home/hassanalimali/.local/bin/sigrok-cli",
+          "REA_ADB_PATH": "/home/hassanalimali/.local/bin/adb",
+          "REA_MITMDUMP_COMMAND": "/home/hassanalimali/.local/bin/mitmdump",
+          "REA_WAKARU_COMMAND": "/home/hassanalimali/.npm-global/bin/wakaru",
+          "REA_RIZIN_COMMAND": "/home/hassanalimali/.local/opt/rizin/bin/rizin"
+        },
+        "disabled": false
       }
     }
   }
