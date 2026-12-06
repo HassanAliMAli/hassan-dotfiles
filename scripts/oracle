@@ -76,6 +76,7 @@ ORACLE_USER=ubuntu
 ORACLE_IDENTITY=''
 ORACLE_FALLBACK_IP=''
 ORACLE_TIMEOUT=15
+ORACLE_SETTLE=25
 ORACLE_TMUX_SESSION=oracle
 SSH_HOST=''
 
@@ -340,6 +341,279 @@ do_logs() {
   done <<<"$resources"
 }
 
+# --- Mutating commands --------------------------------------------------------
+
+confirm() {
+  local prompt="${1:-}" answer
+
+  [ "$ASSUME_YES" = 1 ] && return 0
+  [ -t 0 ] || return 0
+
+  printf '%s [y/N] ' "$prompt"
+  read -r answer || return 1
+  case "$answer" in
+    y | Y | yes | YES) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# ensure_tailnet_rule PORT — the rule makes the port reachable over the tailnet.
+# A stopped process cannot listen, so leaving the rule in place after `close`
+# costs nothing and keeps `open` idempotent.
+ensure_tailnet_rule() {
+  local port="$1" present
+
+  present="$(ssh_run "sudo -n ufw status 2>/dev/null | grep -c '^$port/tcp.*tailscale0' || true")"
+  case "$present" in
+    0)
+      log_info "adding tailnet rule for $port/tcp"
+      ssh_run "sudo -n ufw allow in on tailscale0 to any port $port proto tcp" || return 1 ;;
+    *) log_info "tailnet rule for $port/tcp already present" ;;
+  esac
+}
+
+# resources_of TARGET — fills RES_KIND/RES_NAME arrays in manifest order.
+RES_KIND=()
+RES_NAME=()
+
+resources_of() {
+  local kind name
+  RES_KIND=()
+  RES_NAME=()
+  while IFS=$'\t' read -r kind name; do
+    [ -n "$kind" ] || continue
+    RES_KIND+=("$kind")
+    RES_NAME+=("$name")
+  done < <(target_resources "$1")
+}
+
+# apply_one KIND NAME ACTION — ACTION is start, stop or restart.
+#
+# Every systemd call is --no-block. `desktop-session` runs XFCE under
+# dbus-launch and ignores SIGTERM, so systemd waits its full 90s stop timeout;
+# blocking here would stall the group for minutes. settle() below waits for the
+# group in one round trip instead.
+apply_one() {
+  local kind="$1" name="$2" action="$3" rc=0
+
+  case "$kind" in
+    session)
+      case "$action" in
+        start)
+          ssh_run "tmux new-session -d -s $name 2>/dev/null || true; tmux has-session -t $name" || rc=1 ;;
+        stop)
+          ssh_run "tmux kill-session -t $name 2>/dev/null || true" || rc=1 ;;
+        restart)
+          ssh_run "tmux kill-session -t $name 2>/dev/null || true; tmux new-session -d -s $name" || rc=1 ;;
+      esac ;;
+    unit)
+      case "$action" in
+        start)   ssh_run "sudo -n systemctl enable --no-block --now $name" || rc=1 ;;
+        # reset-failed clears the non-zero exit status a killed process leaves
+        # behind, so `status` reports `inactive` rather than `failed`.
+        stop)    ssh_run "sudo -n systemctl disable --no-block --now $name" || rc=1 ;;
+        restart) ssh_run "sudo -n systemctl restart --no-block $name" || rc=1 ;;
+      esac ;;
+  esac
+  return "$rc"
+}
+
+# settle TARGET WANT — wait until every unit in TARGET reports WANT (active or
+# inactive), up to ORACLE_SETTLE seconds. One round trip: a per-unit loop would
+# cost 1.4–2.4s per check over the tailnet.
+settle() {
+  local target="$1" want="$2" units='' name remote report line unit state kind
+  local -a stragglers=()
+
+  resources_of "$target"
+  for i in "${!RES_NAME[@]}"; do
+    # Sessions have no systemd state; apply_one already verified them.
+    [ "${RES_KIND[$i]}" = unit ] || continue
+    units="$units ${RES_NAME[$i]}"
+  done
+  units="${units# }"
+
+  [ -n "$units" ] || return 0
+  [ "$DRY_RUN" = 1 ] && return 0
+
+  remote=''
+  for unit in $units; do
+    # reset-failed first: a service killed while stopping keeps the `failed`
+    # state, and `is-active` reports it instead of `inactive`.
+    remote="$remote sudo -n systemctl reset-failed '$unit' 2>/dev/null; for _i in \$(seq 1 $ORACLE_SETTLE); do s=\$(systemctl is-active '$unit' 2>/dev/null || true); [ \"\$s\" = '$want' ] && break; sleep 1; done; printf '%s|%s\\n' '$unit' \"\$(systemctl is-active '$unit' 2>/dev/null || true)\";"
+  done
+  remote="$remote true"
+
+  report="$(ssh_run "$remote" || true)"
+  while IFS='|' read -r unit state; do
+    [ -n "$unit" ] || continue
+    [ "$state" = "$want" ] || stragglers+=("$unit ($state)")
+  done <<<"$report"
+
+  if [ "${#stragglers[@]}" -gt 0 ]; then
+    log_warn "not $want after ${ORACLE_SETTLE}s: ${stragglers[*]}"
+    return 1
+  fi
+  log_ok "all units $want"
+}
+
+report_failures() {
+  local -n _rf_list="$1"
+  local item
+
+  if [ "${#_rf_list[@]}" -eq 0 ]; then
+    return 0
+  fi
+  for item in "${_rf_list[@]}"; do
+    log_err "failed: $item"
+  done
+  log_err "${#_rf_list[@]} resource(s) failed; the rest of the target was processed"
+  return 1
+}
+
+do_open() {
+  local target="$1" i failed=()
+  local -a order=()
+
+  resources_of "$target"
+
+  if ! confirm "Start and enable $target (${#RES_NAME[@]} resources)?"; then
+    log_info "cancelled"
+    return 1
+  fi
+
+  for i in "${!RES_NAME[@]}"; do
+    order+=("$i")
+  done
+
+  for i in "${order[@]}"; do
+    log_info "start ${RES_KIND[$i]}:${RES_NAME[$i]}"
+    apply_one "${RES_KIND[$i]}" "${RES_NAME[$i]}" start \
+      || failed+=("${RES_KIND[$i]}:${RES_NAME[$i]}")
+  done
+
+  case " ${RES_NAME[*]} " in
+    *" mt5-novnc "*) ensure_tailnet_rule 6080 || failed+=(ufw:6080) ;;
+  esac
+  case " ${RES_NAME[*]} " in
+    *" market-ledger "*) ensure_tailnet_rule 8000 || failed+=(ufw:8000) ;;
+  esac
+
+  settle "$target" active || failed+=("settle:$target")
+
+  report_failures failed
+}
+
+do_close() {
+  local target="$1" i failed=()
+  local -a order=()
+
+  resources_of "$target"
+
+  if ! confirm "Stop and disable $target (${#RES_NAME[@]} resources)?"; then
+    log_info "cancelled"
+    return 1
+  fi
+
+  # Reverse manifest order: clients before the display they depend on.
+  for ((i = ${#RES_NAME[@]} - 1; i >= 0; i--)); do
+    order+=("$i")
+  done
+
+  for i in "${order[@]}"; do
+    log_info "stop ${RES_KIND[$i]}:${RES_NAME[$i]}"
+    apply_one "${RES_KIND[$i]}" "${RES_NAME[$i]}" stop \
+      || failed+=("${RES_KIND[$i]}:${RES_NAME[$i]}")
+  done
+
+  settle "$target" inactive || failed+=("settle:$target")
+
+  report_failures failed
+}
+
+do_restart() {
+  local target="$1" i failed=() state
+  local -a active_of=() enabled_of=() wanted=()
+
+  resources_of "$target"
+
+  if ! confirm "Restart $target (${#RES_NAME[@]} resources)?"; then
+    log_info "cancelled"
+    return 1
+  fi
+
+  for i in "${!RES_NAME[@]}"; do
+    if [ "${RES_KIND[$i]}" = session ]; then
+      active_of+=("running")
+      enabled_of+=("enabled")
+      continue
+    fi
+    state="$(ssh_run "systemctl is-active ${RES_NAME[$i]} 2>/dev/null || true; systemctl is-enabled ${RES_NAME[$i]} 2>/dev/null || true")"
+    active_of+=("$(printf '%s\n' "$state" | sed -n 1p)")
+    enabled_of+=("$(printf '%s\n' "$state" | sed -n 2p)")
+  done
+
+  # Which resources this restart owns: anything running, plus anything that is
+  # enabled and therefore expected to be running. A unit that is disabled and
+  # inactive is left alone — restart must not resurrect it.
+  for i in "${!RES_NAME[@]}"; do
+    if [ "${active_of[$i]}" = active ] || [ "${enabled_of[$i]}" = enabled ]; then
+      wanted+=("$i")
+    else
+      log_info "${RES_NAME[$i]}: disabled and inactive, skipped"
+    fi
+  done
+
+  if [ "${#wanted[@]}" -eq 0 ]; then
+    log_info "$target: nothing to restart"
+    return 0
+  fi
+
+  # Stop the whole group in reverse manifest order, then start it in manifest
+  # order. A per-unit `systemctl restart` cannot work here: restarting
+  # mt5-xvfb tears the X server out from under mt5-vnc and mt5-novnc, which
+  # then fail instead of reconnecting. Going all the way down and back up is
+  # the only order that respects the Requires= chain.
+  for ((i = ${#wanted[@]} - 1; i >= 0; i--)); do
+    local idx="${wanted[$i]}"
+    log_info "stop ${RES_KIND[$idx]}:${RES_NAME[$idx]}"
+    if [ "${RES_KIND[$idx]}" = session ]; then
+      apply_one session "${RES_NAME[$idx]}" stop || failed+=("session:${RES_NAME[$idx]}")
+    else
+      # restart keeps the enablement we already know is wanted; use stop
+      # without disable so the unit stays enabled across the bounce.
+      ssh_run "sudo -n systemctl stop --no-block ${RES_NAME[$idx]}" || failed+=("${RES_NAME[$idx]}")
+    fi
+  done
+
+  settle "$target" inactive || failed+=("settle:$target/stop")
+
+  for i in "${!RES_NAME[@]}"; do
+    [ "${#wanted[@]}" -gt 0 ] || break
+    case " ${wanted[*]} " in
+      *" $i "*) ;;
+      *) continue ;;
+    esac
+    log_info "start ${RES_KIND[$i]}:${RES_NAME[$i]}"
+    if [ "${RES_KIND[$i]}" = session ]; then
+      apply_one session "${RES_NAME[$i]}" start || failed+=("session:${RES_NAME[$i]}")
+    else
+      ssh_run "sudo -n systemctl start --no-block ${RES_NAME[$i]}" || failed+=("${RES_NAME[$i]}")
+    fi
+  done
+
+  case " ${RES_NAME[*]} " in
+    *" mt5-novnc "*) ensure_tailnet_rule 6080 || failed+=(ufw:6080) ;;
+  esac
+  case " ${RES_NAME[*]} " in
+    *" market-ledger "*) ensure_tailnet_rule 8000 || failed+=(ufw:8000) ;;
+  esac
+
+  settle "$target" active || failed+=("settle:$target/start")
+
+  report_failures failed
+}
+
 # --- Entry point --------------------------------------------------------------
 
 main() {
@@ -383,7 +657,9 @@ main() {
   case "$action" in
     status) do_status "$target" ;;
     logs)   do_logs "$target" ;;
-    *)      die "$action: not implemented in this build" ;;
+    open)    do_open "${target:-all}" ;;
+    close)   do_close "${target:-all}" ;;
+    restart) do_restart "${target:-all}" ;;
   esac
 }
 
