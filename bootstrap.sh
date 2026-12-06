@@ -19,6 +19,7 @@ RUN_PACKAGES=0   # subset: run only the packages step
 RUN_LINKS=0      # subset: run only the links step
 RUN_PROVIDERS=0  # subset: run only the providers step
 RUN_SERVICES=0   # subset: run only the user-service step
+RUN_ORACLE=0     # subset: run only the Oracle VM config step
 RUN_ALL=1        # default: everything except providers
 
 # --- Libraries ----------------------------------------------------------------
@@ -49,6 +50,7 @@ Options:
   --links          Run only the links step
   --providers      Run only the providers step
   --services       Run only the Claude Desktop proxy service step
+  --oracle         Write the Oracle VM config and check reachability
   --all            Run everything except providers (default)
   -h, --help       Show this help and exit
 EOF
@@ -74,6 +76,7 @@ while [ "$#" -gt 0 ]; do
     --links)      RUN_LINKS=1; RUN_ALL=0 ;;
     --providers)  RUN_PROVIDERS=1; RUN_ALL=0 ;;
     --services)   RUN_SERVICES=1; RUN_ALL=0 ;;
+    --oracle)     RUN_ORACLE=1; RUN_ALL=0 ;;
     --all)        RUN_ALL=1 ;;
     -h|--help)    usage; exit 0 ;;
     *)
@@ -177,8 +180,52 @@ step_services() {
   fi
 }
 
-step_summary() {
-  log_info "summary: ${PKG_INSTALLED:-0} installed, ${PKG_UPDATED:-0} updated, ${PKG_FAILED:-0} package failures; ${LINK_OK:-0} links ok, ${LINK_FAILED:-0} link failures; ${SECRETS_MISSING:-0} missing keys"
+step_oracle() {
+  # The VM is optional on a fresh laptop: an unreachable host must never fail
+  # the bootstrap, so this step only writes the config and reports.
+  local conf="$HOME/.config/hdf/oracle.conf"
+  local key="$HOME/Desktop/private-key.key"
+
+  if [ -f "$conf" ]; then
+    log_info "$conf exists, leaving it unchanged"
+  else
+    run mkdir -p "$(dirname "$conf")"
+    if [ "$DRY_RUN" = 1 ]; then
+      printf '+ write %s\n' "$conf"
+    else
+      cat >"$conf" <<'EOF'
+# Oracle VM connection details, read by `oracle` (scripts/oracle).
+# ORACLE_HOST is the tailnet MagicDNS name; the fallback is the public IP used
+# when DNS or the tailnet is unavailable.
+ORACLE_HOST=hassan-cloud-system
+ORACLE_USER=ubuntu
+ORACLE_IDENTITY=$HOME/Desktop/private-key.key
+ORACLE_FALLBACK_IP=140.245.37.253
+ORACLE_TIMEOUT=15
+ORACLE_SETTLE=25
+ORACLE_TMUX_SESSION=oracle
+EOF
+      chmod 600 "$conf"
+      log_ok "wrote $conf"
+    fi
+  fi
+
+  [ "$DRY_RUN" = 1 ] && return 0
+
+  if [ ! -r "$key" ]; then
+    log_warn "no SSH key at $key; oracle will not connect until you place one"
+    return 0
+  fi
+  if timeout 25 ssh -i "$key" -o BatchMode=yes -o ConnectTimeout=10 \
+    "ubuntu@hassan-cloud-system" true 2>/dev/null; then
+    log_ok "Oracle VM reachable over the tailnet"
+  else
+    log_warn "Oracle VM not reachable now; oracle will fall back to the public IP"
+  fi
+  return 0
+}
+
+step_summary() {  log_info "summary: ${PKG_INSTALLED:-0} installed, ${PKG_UPDATED:-0} updated, ${PKG_FAILED:-0} package failures; ${LINK_OK:-0} links ok, ${LINK_FAILED:-0} link failures; ${SECRETS_MISSING:-0} missing keys"
 }
 
 # --- Main ---------------------------------------------------------------------
@@ -207,6 +254,9 @@ main() {
   fi
   if [ "$RUN_ALL" = 1 ] || [ "$RUN_SERVICES" = 1 ]; then
     step_services || failed=1
+  fi
+  if [ "$RUN_ALL" = 1 ] || [ "$RUN_ORACLE" = 1 ]; then
+    step_oracle || failed=1
   fi
   step_summary
   return "$failed"

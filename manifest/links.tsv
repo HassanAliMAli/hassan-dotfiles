@@ -43,6 +43,7 @@ configs/agents/commandcode/config.json	~/.commandcode/config.json
 configs/agents/commandcode/providers.json	~/.commandcode/providers.json
 configs/agents/mimo/mimocode.json	~/.config/mimocode/mimocode.json
 configs/agents/gemini/settings.json	~/.gemini/settings.json
+scripts/oracle	~/.local/bin/oracle
 
 # >>> generated provider commands (scripts/providers sync) >>>
 configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-claude
