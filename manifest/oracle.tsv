@@ -1,0 +1,11 @@
+# oracle: target<TAB>kind<TAB>name
+# kind is `unit` (systemd) or `session` (tmux). Order within a target is start
+# order; close runs the same rows in reverse. `all` is computed, never listed.
+# Protected units (tailscaled, fail2ban, ssh, sshd, ufw) must never appear here.
+desktop	unit	mt5-xvfb
+desktop	unit	desktop-session
+desktop	unit	mt5-vnc
+desktop	unit	mt5-novnc
+desktop	unit	mt5-terminal
+terminal	session	oracle
+ledger	unit	market-ledger

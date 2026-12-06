@@ -1,0 +1,390 @@
+#!/usr/bin/env bash
+# oracle — control the Oracle Cloud VM from this repo.
+#
+# Targets and their systemd units / tmux sessions come from manifest/oracle.tsv.
+# Connection details come from ~/.config/hdf/oracle.conf, which
+# `bootstrap.sh --oracle` writes.
+#
+#   oracle status [target]        show units and sessions
+#   oracle logs <target> [-n N] [-f]
+#
+# Global flags: --yes (skip confirmation), --dry-run (print, change nothing).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+MANIFEST="$ROOT/manifest/oracle.tsv"
+CONFIG="${HDF_ORACLE_CONFIG:-$HOME/.config/hdf/oracle.conf}"
+
+DRY_RUN="${DRY_RUN:-0}"
+ASSUME_YES=0
+LINES="${ORACLE_LOG_LINES:-50}"
+FOLLOW=0
+
+# Units that must never be controlled from here. Blocking SSH or Tailscale
+# removes the only way back into the machine, including the way to run `oracle`
+# again; fail2ban and ufw are the defence, not the workload.
+PROTECTED=" tailscaled fail2ban ssh sshd ufw "
+
+if [ -r "$ROOT/lib/log.sh" ]; then
+  # shellcheck source=../lib/log.sh
+  . "$ROOT/lib/log.sh"
+else
+  log_info() { printf '[info] %s\n' "$*"; }
+  log_ok()   { printf '[ ok ] %s\n' "$*"; }
+  log_warn() { printf '[warn] %s\n' "$*" >&2; }
+  log_err()  { printf '[err ] %s\n' "$*" >&2; }
+  die()      { log_err "$*"; exit 1; }
+fi
+
+usage() {
+  cat <<'EOF'
+oracle — control the Oracle Cloud VM
+
+Usage: oracle <command> [target] [options]
+
+Commands:
+  open    <target>     enable and start every resource in the target
+  close   <target>     stop and disable every resource in the target
+  restart <target>     restart running resources, start enabled ones
+  status  [target]     show active/enabled state (read-only)
+  logs    <target>     show recent journal lines per unit
+
+Targets: desktop, terminal, ledger, all
+
+Options:
+  --yes        Do not ask for confirmation
+  --dry-run    Print the commands without running them
+  -n N         Journal lines for `logs` (default 50)
+  -f           Follow the journal for `logs`
+  -h, --help   Show this help
+
+The target map lives in manifest/oracle.tsv; connection details in
+~/.config/hdf/oracle.conf. tailscaled, fail2ban and ssh are never touched.
+EOF
+}
+
+# --- Configuration ------------------------------------------------------------
+
+# Caller-supplied overrides, captured before the defaults below overwrite them.
+ENV_ORACLE_HOST="${ORACLE_HOST:-}"
+ENV_ORACLE_FALLBACK_IP="${ORACLE_FALLBACK_IP:-}"
+ENV_ORACLE_USER="${ORACLE_USER:-}"
+ENV_ORACLE_TIMEOUT="${ORACLE_TIMEOUT:-}"
+
+ORACLE_HOST=''
+ORACLE_USER=ubuntu
+ORACLE_IDENTITY=''
+ORACLE_FALLBACK_IP=''
+ORACLE_TIMEOUT=15
+ORACLE_TMUX_SESSION=oracle
+SSH_HOST=''
+
+load_config() {
+  if [ ! -r "$CONFIG" ]; then
+    die "no oracle config at $CONFIG — run: bash $ROOT/bootstrap.sh --oracle"
+  fi
+  # shellcheck source=/dev/null
+  . "$CONFIG"
+
+  # The environment wins over the file: it lets a caller point at another host
+  # for one invocation without editing the shared config.
+  [ -n "$ENV_ORACLE_HOST" ] && ORACLE_HOST="$ENV_ORACLE_HOST"
+  [ -n "$ENV_ORACLE_FALLBACK_IP" ] && ORACLE_FALLBACK_IP="$ENV_ORACLE_FALLBACK_IP"
+  [ -n "$ENV_ORACLE_USER" ] && ORACLE_USER="$ENV_ORACLE_USER"
+  [ -n "$ENV_ORACLE_TIMEOUT" ] && ORACLE_TIMEOUT="$ENV_ORACLE_TIMEOUT"
+
+  ORACLE_IDENTITY="${ORACLE_IDENTITY:-$HOME/Desktop/private-key.key}"
+  ORACLE_USER="${ORACLE_USER:-ubuntu}"
+  ORACLE_TIMEOUT="${ORACLE_TIMEOUT:-15}"
+  ORACLE_TMUX_SESSION="${ORACLE_TMUX_SESSION:-oracle}"
+  ORACLE_HOST="${ORACLE_HOST:-}"
+  ORACLE_FALLBACK_IP="${ORACLE_FALLBACK_IP:-}"
+
+  if [ -z "$ORACLE_HOST" ] && [ -z "$ORACLE_FALLBACK_IP" ]; then
+    die "$CONFIG sets neither ORACLE_HOST nor ORACLE_FALLBACK_IP"
+  fi
+}
+
+# --- Manifest -----------------------------------------------------------------
+
+M_TARGET=()
+M_KIND=()
+M_NAME=()
+
+load_manifest() {
+  local line target kind name seen=''
+
+  [ -f "$MANIFEST" ] || die "no oracle manifest at $MANIFEST"
+
+  while IFS=$'\t' read -r target kind name || [ -n "${target:-}" ]; do
+    target="${target%$'\r'}"
+    kind="${kind%$'\r'}"
+    name="${name%$'\r'}"
+
+    case "$target" in '' | '#'*) continue ;; esac
+
+    if [ -z "${kind:-}" ] || [ -z "${name:-}" ]; then
+      die "$MANIFEST: malformed row (need target<TAB>kind<TAB>name): $target"
+    fi
+
+    case "$kind" in
+      unit | session) ;;
+      *) die "$MANIFEST: unknown kind '$kind' for target '$target'" ;;
+    esac
+
+    case "$name" in
+      '' | *[!a-zA-Z0-9_.@-]*) die "$MANIFEST: invalid name '$name'" ;;
+    esac
+
+    if [ "$target" = all ]; then
+      die "$MANIFEST: 'all' is computed from the other targets and must not be listed"
+    fi
+
+    if [ "$kind" = unit ]; then
+      case "$PROTECTED" in
+        *" $name "*) die "$MANIFEST: refusing to control protected unit '$name'" ;;
+      esac
+    fi
+
+    case " $seen " in
+      *" $target/$kind/$name "*) die "$MANIFEST: duplicate row for $target/$kind/$name" ;;
+    esac
+    seen="$seen $target/$kind/$name"
+
+    M_TARGET+=("$target")
+    M_KIND+=("$kind")
+    M_NAME+=("$name")
+  done <"$MANIFEST"
+
+  [ "${#M_TARGET[@]}" -gt 0 ] || die "$MANIFEST: no rows"
+}
+
+# target_resources TARGET — prints `kind<TAB>name` in manifest order.
+target_resources() {
+  local want="${1:-}" i found=0
+
+  case "$want" in
+    '') die "no target given" ;;
+    all)
+      target_resources desktop
+      target_resources terminal
+      target_resources ledger
+      return 0
+      ;;
+  esac
+
+  for i in "${!M_TARGET[@]}"; do
+    if [ "${M_TARGET[$i]}" = "$want" ]; then
+      printf '%s\t%s\n' "${M_KIND[$i]}" "${M_NAME[$i]}"
+      found=1
+    fi
+  done
+
+  [ "$found" = 1 ] || die "unknown target: $want"
+}
+
+# --- Remote execution ---------------------------------------------------------
+#
+# Connection multiplexing: the tailnet round trip is 1.4–2.4s, so without a
+# shared socket a six-unit query costs fifteen seconds. One master connection
+# serves every call in this invocation and is closed on exit.
+
+SSH_SOCKET=''
+
+ssh_opts() {
+  printf '%s\n' \
+    -i "$ORACLE_IDENTITY" \
+    -o BatchMode=yes \
+    -o ConnectTimeout="$ORACLE_TIMEOUT" \
+    -o ControlMaster=auto \
+    -o "ControlPath=$SSH_SOCKET" \
+    -o ControlPersist=60
+}
+
+ssh_close() {
+  [ -n "$SSH_SOCKET" ] || return 0
+  ssh -o "ControlPath=$SSH_SOCKET" -O exit "$ORACLE_USER@${SSH_HOST:-x}" 2>/dev/null || true
+  rm -f "$SSH_SOCKET"
+}
+
+ssh_run() {
+  local cmd="${1:-}" out err rc=0 tmp_opts=()
+
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ ssh %s@%s %s\n' "$ORACLE_USER" "$SSH_HOST" "$cmd"
+    return 0
+  fi
+
+  mapfile -t tmp_opts < <(ssh_opts)
+  err="$(mktemp)"
+  # -n: the remote command never needs this shell's stdin, and reading it would
+  # swallow the caller's `while read` loop.
+  out="$(ssh -n "${tmp_opts[@]}" "$ORACLE_USER@$SSH_HOST" "$cmd" 2>"$err")" || rc=$?
+
+  if [ -s "$err" ]; then
+    if grep -qiE 'a password is required|no tty present|a terminal is required' "$err"; then
+      rm -f "$err"
+      die "sudo requires a password on the VM"
+    fi
+    cat "$err" >&2
+  fi
+  rm -f "$err"
+
+  if [ -n "$out" ]; then
+    printf '%s\n' "$out"
+  fi
+  return "$rc"
+}
+
+resolve_host() {
+  local candidate tmp_opts=()
+
+  [ -r "$ORACLE_IDENTITY" ] || die "identity file not readable: $ORACLE_IDENTITY"
+
+  if [ "$DRY_RUN" = 1 ]; then
+    SSH_HOST="${ORACLE_HOST:-$ORACLE_FALLBACK_IP}"
+    return 0
+  fi
+
+  SSH_SOCKET="${TMPDIR:-/tmp}/oracle-ssh-$$.sock"
+  trap ssh_close EXIT
+  mapfile -t tmp_opts < <(ssh_opts)
+
+  for candidate in $ORACLE_HOST $ORACLE_FALLBACK_IP; do
+    [ -n "$candidate" ] || continue
+    if ssh -n "${tmp_opts[@]}" "$ORACLE_USER@$candidate" true 2>/dev/null; then
+      SSH_HOST="$candidate"
+      log_info "connected to $candidate"
+      return 0
+    fi
+    log_warn "cannot reach $candidate"
+  done
+
+  die "cannot reach the VM: tried ${ORACLE_HOST:-} ${ORACLE_FALLBACK_IP:-}"
+}
+
+# --- Commands -----------------------------------------------------------------
+
+do_status() {
+  local target="${1:-all}" resources kind name row units='' sessions='' remote
+  local -A active_of=() enabled_of=()
+
+  resources="$(target_resources "$target")"
+
+  # One round trip: the tailnet latency is 1.4–2.4s, so a per-unit query costs
+  # more than the whole table. Build a single remote script and parse locally.
+  while IFS=$'\t' read -r kind name; do
+    [ -n "$kind" ] || continue
+    if [ "$kind" = unit ]; then
+      units="$units $name"
+    else
+      sessions="$sessions $name"
+    fi
+  done <<<"$resources"
+
+  remote=''
+  for name in $units; do
+    remote="$remote printf 'unit|%s|%s|%s\\n' '$name' \"\$(systemctl is-active '$name' 2>/dev/null || true)\" \"\$(systemctl is-enabled '$name' 2>/dev/null || true)\";"
+  done
+  for name in $sessions; do
+    remote="$remote printf 'session|%s|%s\\n' '$name' \"\$(tmux has-session -t '$name' 2>/dev/null && echo running || echo stopped)\";"
+  done
+  remote="$remote true"
+
+  if [ "$DRY_RUN" = 1 ]; then
+    ssh_run "$remote"
+    return 0
+  fi
+
+  while IFS='|' read -r kind name active enabled; do
+    case "$kind" in
+      unit)
+        active_of["$name"]="${active:-unknown}"
+        enabled_of["$name"]="${enabled:-unknown}" ;;
+      session)
+        active_of["session:$name"]="${name:+${active:-unknown}}"
+        enabled_of["session:$name"]='-' ;;
+    esac
+  done < <(ssh_run "$remote")
+
+  printf '%-24s %-10s %-10s\n' RESOURCE ACTIVE ENABLED
+  printf '%-24s %-10s %-10s\n' '------------------------' '---------' '---------'
+  while IFS=$'\t' read -r kind name; do
+    [ -n "$kind" ] || continue
+    if [ "$kind" = session ]; then
+      printf '%-24s %-10s %-10s\n' "session:$name" "${active_of["session:$name"]:-unknown}" '-'
+    else
+      printf '%-24s %-10s %-10s\n' "$name" "${active_of[$name]:-unknown}" "${enabled_of[$name]:-unknown}"
+    fi
+  done <<<"$resources"
+}
+
+do_logs() {
+  local target="${1:-}" resources kind name flags
+
+  [ -n "$target" ] || die "logs needs a target"
+  resources="$(target_resources "$target")"
+
+  flags="-n $LINES --no-pager"
+  [ "$FOLLOW" = 1 ] && flags="-f -n $LINES"
+
+  while IFS=$'\t' read -r kind name; do
+    [ -n "$kind" ] || continue
+    if [ "$kind" = session ]; then
+      log_info "session:$name has no journal"
+      continue
+    fi
+    printf '== %s ==\n' "$name"
+    # A unit with no journal entries is not an error for the group.
+    ssh_run "journalctl -u $name $flags" || true
+  done <<<"$resources"
+}
+
+# --- Entry point --------------------------------------------------------------
+
+main() {
+  local action='' target='' arg
+
+  while [ "$#" -gt 0 ]; do
+    arg="$1"
+    case "$arg" in
+      -h | --help) usage; exit 0 ;;
+      --yes)       ASSUME_YES=1 ;;
+      --dry-run)   DRY_RUN=1 ;;
+      -f)          FOLLOW=1 ;;
+      -n)
+        [ "$#" -ge 2 ] || { log_err "-n needs a number"; exit 2; }
+        LINES="$2"; shift ;;
+      -n=* | --lines=*) LINES="${arg#*=}" ;;
+      --*) log_err "unknown option: $arg"; usage >&2; exit 2 ;;
+      *)
+        if [ -z "$action" ]; then action="$arg"
+        elif [ -z "$target" ]; then target="$arg"
+        else log_err "unexpected argument: $arg"; usage >&2; exit 2
+        fi ;;
+    esac
+    shift
+  done
+
+  case "$action" in
+    '') usage >&2; exit 2 ;;
+    status | logs | open | close | restart) ;;
+    *) log_err "unknown command: $action"; usage >&2; exit 2 ;;
+  esac
+
+  case "$LINES" in
+    '' | *[!0-9]*) log_err "-n must be a positive number"; exit 2 ;;
+  esac
+
+  load_config
+  load_manifest
+  resolve_host
+
+  case "$action" in
+    status) do_status "$target" ;;
+    logs)   do_logs "$target" ;;
+    *)      die "$action: not implemented in this build" ;;
+  esac
+}
+
+main "$@"
