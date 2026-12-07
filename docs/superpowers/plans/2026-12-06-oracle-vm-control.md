@@ -27,7 +27,7 @@
 
 1. **Unreachable VM** — laptop offline, tailnet down, or wrong host: `oracle open desktop` must print which host was tried and exit 1 in under ~2× `ORACLE_TIMEOUT`, never hang and never half-apply.
 2. **Partial systemctl failure** — one unit in a group fails: the rest still run, and the exit code plus summary name the failed unit.
-3. **`close all` then `open all`** — round trip must restore exactly the units that were enabled before, including the `enabled` state (not just `active`), and re-add the 6080/8000 tailnet rules.
+3. **`close all` then `open all`** — round trip must bring every unit in the group back to `active` and `enabled` (not just `active`), and re-add the 6080/8000 tailnet rules. `open` is defined as "enable the whole group" (spec: Semantics), so a unit that was disabled before `close` is enabled by `open`; nothing is silently omitted.
 4. **Protected unit in the manifest** — a hand-edited `manifest/oracle.tsv` naming `tailscaled` or `ssh` must abort before any command runs.
 5. **Missing config file** — `oracle status` on a machine where `bootstrap.sh --oracle` never ran must say so and exit 1 with the exact command to fix it, not fall through to an empty host.
 
