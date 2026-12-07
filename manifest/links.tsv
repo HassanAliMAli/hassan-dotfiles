@@ -76,7 +76,6 @@ configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-opencode
 configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-qwen
 configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-commandcode
 configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-mimo
-configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-claude
 configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-codex
 configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-opencode
 configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-qwen

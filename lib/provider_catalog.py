@@ -269,8 +269,13 @@ def render_catalog(providers: dict[str, dict], path: Path | None = None) -> str:
 def link_rows(providers: dict[str, dict]) -> list[tuple[str, str]]:
     """Every generated `source<TAB>target` row for manifest/links.tsv."""
     rows: list[tuple[str, str]] = []
-    for provider_id in providers:
+    for provider_id, spec in providers.items():
         for agent in PROVIDER_AGENTS:
+            # `<provider>-claude` can only work when the provider speaks the
+            # Anthropic API. Generating it anyway creates a command that always
+            # fails with "no anthropic_base_url".
+            if agent == "claude" and not spec.get("anthropic_base_url"):
+                continue
             rows.append(
                 (
                     "configs/provider-switch/bin/provider-switch",
@@ -289,10 +294,9 @@ def link_rows(providers: dict[str, dict]) -> list[tuple[str, str]]:
 
 def desired_commands(providers: dict[str, dict]) -> set[str]:
     """Basenames that generated command links are allowed to own."""
-    names = {f"{provider_id}-{agent}" for provider_id in providers for agent in PROVIDER_AGENTS}
-    names.update(f"default-{agent}" for agent in OFFICIAL_AGENTS)
-    names.add("default-all")
-    return names
+    return {row[1].rsplit("/", 1)[-1] for row in link_rows(providers)} | {
+        f"default-{agent}" for agent in OFFICIAL_AGENTS
+    } | {"default-all"}
 
 
 def env_map_text(providers: dict[str, dict]) -> str:
