@@ -49,7 +49,7 @@ while choice="$(whiptail --title 'Hassan dotfiles' --menu 'Choose an action' 26 
   providers 'Choose provider for an agent' addprovider 'Add or update an API provider' \
   sync 'Regenerate provider commands' apply 'Apply selected providers' \
   defaults 'Return all agents to official login' secrets 'Show key-file presence' \
-  services 'Install and start the Claude proxy' official 'Return an agent to official login' quit 'Exit' 3>&1 1>&2 2>&3)"; do
+  services 'Install and start the Claude proxy' oracle 'Control the Oracle VM' official 'Return an agent to official login' quit 'Exit' 3>&1 1>&2 2>&3)"; do
   case "$choice" in
     setup) if whiptail --yesno 'Run complete setup? Existing files may be backed up and missing tools installed. You may be asked for your password.' 11 70; then
       bash "$ROOT/bootstrap.sh" --no-update || printf 'Setup finished with errors; review the output above.\n'
@@ -71,6 +71,19 @@ while choice="$(whiptail --title 'Hassan dotfiles' --menu 'Choose an action' 26 
     defaults) if whiptail --yesno 'Return all agents to official login? OpenCode is excluded; reset it separately with default-opencode.' 11 78; then show_output "$ROOT/configs/provider-switch/bin/official-agents" default-all; fi ;;
     secrets) show_output bash -c '. "$1/lib/log.sh"; . "$1/lib/secrets.sh"; DRY_RUN=1; check_secrets "$1/manifest/secrets.tsv"' _ "$ROOT" ;;
     services) if whiptail --yesno 'Install, enable and start the Claude Desktop proxy?' 10 70; then show_output bash "$ROOT/bootstrap.sh" --services; fi ;;
+    oracle)
+      target="$(whiptail --title 'Oracle VM' --menu 'Target' 18 64 6 \
+        desktop 'GUI desktop and MT5' terminal 'tmux workspace' \
+        ledger 'Market Ledger app' all 'Everything in this setup' \
+        status 'Show status (read-only)' 3>&1 1>&2 2>&3)" || continue
+      if [ "$target" = status ]; then show_output "$ROOT/scripts/oracle" status; continue; fi
+      action="$(whiptail --title "Oracle: $target" --menu 'Action' 15 64 5 \
+        open 'Start and enable' close 'Stop and disable' \
+        restart 'Restart what is running' logs 'Show recent logs' 3>&1 1>&2 2>&3)" || continue
+      if [ "$action" = logs ]; then show_output "$ROOT/scripts/oracle" logs "$target"; continue; fi
+      if whiptail --yesno "oracle $action $target?" 9 64; then
+        show_output "$ROOT/scripts/oracle" "$action" "$target" --yes
+      fi ;;
     official)
       agent="$(whiptail --menu 'Agent' 17 60 8 claude 'Claude Code' codex 'Codex' opencode 'OpenCode' qwen 'Qwen' commandcode 'Command Code' mimo 'MiMo' gemini 'Gemini' 3>&1 1>&2 2>&3)" || continue
       if whiptail --yesno "Clear known API and model overrides for $agent?" 10 70; then show_output reset_agent "$agent"; fi ;;
