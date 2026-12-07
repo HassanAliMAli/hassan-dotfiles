@@ -695,11 +695,18 @@ do_restart() {
     return 1
   fi
 
-  local idx_ a_ e_
+  local idx_ a_ e_ n
   while IFS='|' read -r idx_ a_ e_; do
     [ -n "$idx_" ] || continue
-    active_of[idx_]="$a_"
-    enabled_of[idx_]="$e_"
+    # The index comes back from the remote shell, so bound it before it is
+    # used to subscript the manifest arrays.
+    case "$idx_" in
+      '' | *[!0-9]*) continue ;;
+    esac
+    n=$((idx_ + 0))
+    [ "$n" -ge 0 ] && [ "$n" -lt "${#RES_NAME[@]}" ] || continue
+    active_of[n]="$a_"
+    enabled_of[n]="$e_"
   done <<<"$report"
 
   # A row that did not come back is unknown, not "fine". Treat it as not
