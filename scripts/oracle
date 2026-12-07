@@ -23,7 +23,9 @@ FOLLOW=0
 # Units that must never be controlled from here. Blocking SSH or Tailscale
 # removes the only way back into the machine, including the way to run `oracle`
 # again; fail2ban and ufw are the defence, not the workload.
-PROTECTED=" tailscaled fail2ban ssh sshd ufw "
+# readonly: load_config sources a user-writable file, and a `PROTECTED=` line
+# there would silently disable the guard.
+readonly PROTECTED=" tailscaled fail2ban ssh sshd ufw "
 
 if [ -r "$ROOT/lib/log.sh" ]; then
   # shellcheck source=../lib/log.sh
@@ -97,9 +99,30 @@ load_config() {
   ORACLE_IDENTITY="${ORACLE_IDENTITY:-$HOME/Desktop/private-key.key}"
   ORACLE_USER="${ORACLE_USER:-ubuntu}"
   ORACLE_TIMEOUT="${ORACLE_TIMEOUT:-15}"
-  ORACLE_TMUX_SESSION="${ORACLE_TMUX_SESSION:-oracle}"
+  ORACLE_SETTLE="${ORACLE_SETTLE:-25}"
   ORACLE_HOST="${ORACLE_HOST:-}"
   ORACLE_FALLBACK_IP="${ORACLE_FALLBACK_IP:-}"
+
+  # ORACLE_SETTLE is interpolated into the remote script unquoted, so anything
+  # but a plain integer is either a bug or an injection.
+  case "$ORACLE_SETTLE" in
+    '' | *[!0-9]*) die "$CONFIG: ORACLE_SETTLE must be a whole number of seconds" ;;
+  esac
+
+  # Likewise the rest of the connection details: they are pasted into an ssh
+  # command line.
+  case "$ORACLE_TIMEOUT" in
+    '' | *[!0-9]*) die "$CONFIG: ORACLE_TIMEOUT must be a whole number of seconds" ;;
+  esac
+  case "$ORACLE_USER" in
+    '' | *[!a-zA-Z0-9._-]*) die "$CONFIG: ORACLE_USER is not a valid user name" ;;
+  esac
+  case "$ORACLE_HOST" in
+    *[!a-zA-Z0-9.:_-]*) die "$CONFIG: ORACLE_HOST is not a valid host name" ;;
+  esac
+  case "$ORACLE_FALLBACK_IP" in
+    *[!0-9.]*) die "$CONFIG: ORACLE_FALLBACK_IP is not a valid IPv4 address" ;;
+  esac
 
   if [ -z "$ORACLE_HOST" ] && [ -z "$ORACLE_FALLBACK_IP" ]; then
     die "$CONFIG sets neither ORACLE_HOST nor ORACLE_FALLBACK_IP"
@@ -142,6 +165,13 @@ load_manifest() {
     fi
 
     if [ "$kind" = unit ]; then
+      # Compare the base name: `ssh.socket` and `tailscaled.service` are the
+      # same service as `ssh` and `tailscaled`, and blocking them removes the
+      # only way back in. On modern Ubuntu `ssh.socket` is what listens on 22.
+      case "${name%%.*}" in
+        tailscaled | fail2ban | ssh | sshd | ufw)
+          die "$MANIFEST: refusing to control protected unit '$name'" ;;
+      esac
       case "$PROTECTED" in
         *" $name "*) die "$MANIFEST: refusing to control protected unit '$name'" ;;
       esac
@@ -161,15 +191,30 @@ load_manifest() {
 }
 
 # target_resources TARGET — prints `kind<TAB>name` in manifest order.
+#
+# An unknown target must fail loudly: a typo in `open`/`close` otherwise
+# reports success having done nothing. `die` is not enough — it only kills the
+# subshell that process substitution runs in — so this returns a status and
+# every caller has to check it.
 target_resources() {
-  local want="${1:-}" i found=0
+  local want="${1:-}" i found=0 t
+  local -a seen_targets=()
 
   case "$want" in
-    '') die "no target given" ;;
+    '') log_err "no target given"; return 2 ;;
     all)
-      target_resources desktop
-      target_resources terminal
-      target_resources ledger
+      # `all` is computed from the manifest, so a new target is picked up
+      # automatically and a manifest with no rows is an error, not a no-op.
+      for i in "${!M_TARGET[@]}"; do
+        t="${M_TARGET[$i]}"
+        case " ${seen_targets[*]-} " in
+          *" $t "*) continue ;;
+        esac
+        seen_targets+=("$t")
+      done
+      for i in "${!seen_targets[@]}"; do
+        target_resources "${seen_targets[$i]}" || return 1
+      done
       return 0
       ;;
   esac
@@ -181,7 +226,10 @@ target_resources() {
     fi
   done
 
-  [ "$found" = 1 ] || die "unknown target: $want"
+  if [ "$found" != 1 ]; then
+    log_err "unknown target: $want (known: $(printf '%s\n' "${M_TARGET[@]}" | sort -u | tr '\n' ' ' | sed 's/ $//'))"
+    return 2
+  fi
 }
 
 # --- Remote execution ---------------------------------------------------------
@@ -240,12 +288,14 @@ ssh_run() {
 resolve_host() {
   local candidate tmp_opts=()
 
-  [ -r "$ORACLE_IDENTITY" ] || die "identity file not readable: $ORACLE_IDENTITY"
-
+  # Dry-run exists for machines that are not set up yet, so the key check
+  # comes after it: printing the commands must not need a real key.
   if [ "$DRY_RUN" = 1 ]; then
     SSH_HOST="${ORACLE_HOST:-$ORACLE_FALLBACK_IP}"
     return 0
   fi
+
+  [ -r "$ORACLE_IDENTITY" ] || die "identity file not readable: $ORACLE_IDENTITY"
 
   SSH_SOCKET="${TMPDIR:-/tmp}/oracle-ssh-$$.sock"
   trap ssh_close EXIT
@@ -261,7 +311,7 @@ resolve_host() {
     log_warn "cannot reach $candidate"
   done
 
-  die "cannot reach the VM: tried ${ORACLE_HOST:-} ${ORACLE_FALLBACK_IP:-}"
+  die "cannot reach the VM: tried $(printf '%s ' $ORACLE_HOST $ORACLE_FALLBACK_IP | sed 's/ $//')"
 }
 
 # --- Commands -----------------------------------------------------------------
@@ -297,6 +347,13 @@ do_status() {
     return 0
   fi
 
+  local report rc=0
+  report="$(ssh_run "$remote")" || rc=$?
+  if [ "$rc" != 0 ]; then
+    log_err "could not query $target state"
+    return 1
+  fi
+
   while IFS='|' read -r kind name active enabled; do
     case "$kind" in
       unit)
@@ -306,18 +363,26 @@ do_status() {
         active_of["session:$name"]="${name:+${active:-unknown}}"
         enabled_of["session:$name"]='-' ;;
     esac
-  done < <(ssh_run "$remote")
+  done <<<"$report"
 
   printf '%-24s %-10s %-10s\n' RESOURCE ACTIVE ENABLED
   printf '%-24s %-10s %-10s\n' '------------------------' '---------' '---------'
+  local missing=0
   while IFS=$'\t' read -r kind name; do
     [ -n "$kind" ] || continue
     if [ "$kind" = session ]; then
+      [ -n "${active_of["session:$name"]:-}" ] || missing=$((missing + 1))
       printf '%-24s %-10s %-10s\n' "session:$name" "${active_of["session:$name"]:-unknown}" '-'
     else
+      [ -n "${active_of[$name]:-}" ] || missing=$((missing + 1))
       printf '%-24s %-10s %-10s\n' "$name" "${active_of[$name]:-unknown}" "${enabled_of[$name]:-unknown}"
     fi
   done <<<"$resources"
+
+  if [ "$missing" -gt 0 ]; then
+    log_err "$missing resource(s) did not report state"
+    return 1
+  fi
 }
 
 do_logs() {
@@ -328,6 +393,23 @@ do_logs() {
 
   flags="-n $LINES --no-pager"
   [ "$FOLLOW" = 1 ] && flags="-f -n $LINES"
+
+  if [ "$FOLLOW" = 1 ]; then
+    # Following several units in sequence would block on the first one and
+    # never show the rest. -f is only meaningful for a single unit.
+    local count=0 only=''
+    while IFS=$'\t' read -r kind name; do
+      [ "$kind" = unit ] || continue
+      count=$((count + 1))
+      only="$name"
+    done <<<"$resources"
+    if [ "$count" -ne 1 ]; then
+      die "logs -f needs a target with exactly one unit (got $count)"
+    fi
+    printf '== %s ==\n' "$only"
+    ssh_run "journalctl -u $only $flags"
+    return
+  fi
 
   while IFS=$'\t' read -r kind name; do
     [ -n "$kind" ] || continue
@@ -347,7 +429,14 @@ confirm() {
   local prompt="${1:-}" answer
 
   [ "$ASSUME_YES" = 1 ] && return 0
-  [ -t 0 ] || return 0
+
+  # No TTY means nobody can answer. Proceeding would turn `oracle close all`
+  # inside a pipe, a cron job or `$(...)` into an unprompted shutdown, so
+  # refuse and name the flag that says "yes, I meant it".
+  if [ ! -t 0 ]; then
+    log_err "refusing to run without confirmation: no terminal to ask on and --yes not given"
+    return 1
+  fi
 
   printf '%s [y/N] ' "$prompt"
   read -r answer || return 1
@@ -363,9 +452,13 @@ confirm() {
 ensure_tailnet_rule() {
   local port="$1" present
 
-  present="$(ssh_run "sudo -n ufw status 2>/dev/null | grep -c '^$port/tcp.*tailscale0' || true")"
+  present="$(ssh_run "sudo -n ufw status 2>/dev/null | grep -c '^$port/tcp.*tailscale0' || true")" || present=''
+
+  # Empty or non-numeric means the query failed, not that the rule exists.
+  # Assuming "present" would leave the port closed while reporting success,
+  # which is the opposite of what this rule is for.
   case "$present" in
-    0)
+    0 | '' | *[!0-9]*)
       log_info "adding tailnet rule for $port/tcp"
       ssh_run "sudo -n ufw allow in on tailscale0 to any port $port proto tcp" || return 1 ;;
     *) log_info "tailnet rule for $port/tcp already present" ;;
@@ -373,18 +466,27 @@ ensure_tailnet_rule() {
 }
 
 # resources_of TARGET — fills RES_KIND/RES_NAME arrays in manifest order.
+# Returns non-zero (with the arrays empty) when the target is unknown, because
+# process substitution here would hide `target_resources`'s status.
 RES_KIND=()
 RES_NAME=()
 
 resources_of() {
-  local kind name
+  local kind name out rc=0
+
   RES_KIND=()
   RES_NAME=()
+
+  out="$(target_resources "${1:-}")" || rc=$?
+  if [ "$rc" != 0 ]; then
+    return "$rc"
+  fi
+
   while IFS=$'\t' read -r kind name; do
     [ -n "$kind" ] || continue
     RES_KIND+=("$kind")
     RES_NAME+=("$name")
-  done < <(target_resources "$1")
+  done <<<"$out"
 }
 
 # apply_one KIND NAME ACTION — ACTION is start, stop or restart.
@@ -427,23 +529,30 @@ apply_one() {
 # disabled+inactive unit alone, so it must not be waited on. One round trip: a
 # per-unit loop would cost 1.4–2.4s per check over the tailnet.
 settle() {
-  local target="$1" want="$2" only="${3:-}" units='' remote report line unit state kind
-  local -a stragglers=() indices=()
+  local target="$1" want="$2" only="${3:-}" units='' remote report line unit state
+  local -a stragglers=()
+  local expected=0 seen=0 rc=0 i
 
   if [ -n "$only" ]; then
     units="$only"
   else
-    resources_of "$target"
-    for i in "${!RES_NAME[@]}"; do
-      # Sessions have no systemd state; apply_one already verified them.
-      [ "${RES_KIND[$i]}" = unit ] || continue
-      units="$units ${RES_NAME[$i]}"
-    done
+    # Parse locally instead of via resources_of: settle must not clobber the
+    # caller's RES_KIND/RES_NAME, which do_open still reads afterwards.
+    local out kind name
+    out="$(target_resources "$target")" || return $?
+    while IFS=$'\t' read -r kind name; do
+      [ "$kind" = unit ] || continue
+      units="$units $name"
+    done <<<"$out"
     units="${units# }"
   fi
 
   [ -n "$units" ] || return 0
   [ "$DRY_RUN" = 1 ] && return 0
+
+  for unit in $units; do
+    expected=$((expected + 1))
+  done
 
   remote=''
   for unit in $units; do
@@ -453,11 +562,25 @@ settle() {
   done
   remote="$remote true"
 
-  report="$(ssh_run "$remote" || true)"
+  report="$(ssh_run "$remote")" || rc=$?
+  if [ "$rc" != 0 ]; then
+    # The query itself failed: nothing was measured, so nothing can be claimed.
+    log_err "could not query $target state after ${ORACLE_SETTLE}s"
+    return 1
+  fi
+
   while IFS='|' read -r unit state; do
     [ -n "$unit" ] || continue
+    seen=$((seen + 1))
     [ "$state" = "$want" ] || stragglers+=("$unit ($state)")
   done <<<"$report"
+
+  if [ "$seen" -ne "$expected" ]; then
+    # A dropped round trip yields fewer rows; reporting "all active" from a
+    # partial answer is the exact false success this function exists to avoid.
+    log_err "state query returned $seen of $expected units for $target"
+    return 1
+  fi
 
   if [ "${#stragglers[@]}" -gt 0 ]; then
     log_warn "not $want after ${ORACLE_SETTLE}s: ${stragglers[*]}"
@@ -484,11 +607,11 @@ do_open() {
   local target="$1" i failed=()
   local -a order=()
 
-  resources_of "$target"
+  resources_of "$target" || return $?
 
   if ! confirm "Start and enable $target (${#RES_NAME[@]} resources)?"; then
     log_info "cancelled"
-    return 1
+    return 130
   fi
 
   for i in "${!RES_NAME[@]}"; do
@@ -517,11 +640,11 @@ do_close() {
   local target="$1" i failed=()
   local -a order=()
 
-  resources_of "$target"
+  resources_of "$target" || return $?
 
   if ! confirm "Stop and disable $target (${#RES_NAME[@]} resources)?"; then
     log_info "cancelled"
-    return 1
+    return 130
   fi
 
   # Reverse manifest order: clients before the display they depend on.
@@ -541,35 +664,62 @@ do_close() {
 }
 
 do_restart() {
-  local target="$1" i failed=() state
-  local -a active_of=() enabled_of=() wanted=()
+  local target="$1" i idx failed=()
+  local -a active_of=() enabled_of=() wanted=() touched=()
 
-  resources_of "$target"
+  resources_of "$target" || return $?
+  idx=''
 
   if ! confirm "Restart $target (${#RES_NAME[@]} resources)?"; then
     log_info "cancelled"
+    return 130
+  fi
+
+  # Probe the whole group in one round trip. A per-unit query costs 1.4–2.4s
+  # each over the tailnet, and a connection drop mid-probe used to abort the
+  # command with a bare SSH exit code and no message.
+  local probe='' rc=0
+  for i in "${!RES_NAME[@]}"; do
+    if [ "${RES_KIND[$i]}" = session ]; then
+      probe="$probe printf '%s|%s|%s\\n' '$i' \"\$(tmux has-session -t '${RES_NAME[$i]}' 2>/dev/null && echo running || echo stopped)\" '-';"
+    else
+      probe="$probe printf '%s|%s|%s\\n' '$i' \"\$(systemctl is-active '${RES_NAME[$i]}' 2>/dev/null || true)\" \"\$(systemctl is-enabled '${RES_NAME[$i]}' 2>/dev/null || true)\";"
+    fi
+  done
+  probe="$probe true"
+
+  local report
+  report="$(ssh_run "$probe")" || rc=$?
+  if [ "$rc" != 0 ]; then
+    log_err "cannot query $target state; nothing was restarted"
     return 1
   fi
 
+  local idx_ a_ e_
+  while IFS='|' read -r idx_ a_ e_; do
+    [ -n "$idx_" ] || continue
+    active_of[idx_]="$a_"
+    enabled_of[idx_]="$e_"
+  done <<<"$report"
+
+  # A row that did not come back is unknown, not "fine". Treat it as not
+  # running so it is left alone rather than restarted blind.
   for i in "${!RES_NAME[@]}"; do
-    if [ "${RES_KIND[$i]}" = session ]; then
-      active_of+=("running")
-      enabled_of+=("enabled")
-      continue
+    if [ -z "${active_of[$i]:-}" ]; then
+      log_warn "${RES_NAME[$i]}: state unknown, leaving it alone"
     fi
-    state="$(ssh_run "systemctl is-active ${RES_NAME[$i]} 2>/dev/null || true; systemctl is-enabled ${RES_NAME[$i]} 2>/dev/null || true")"
-    active_of+=("$(printf '%s\n' "$state" | sed -n 1p)")
-    enabled_of+=("$(printf '%s\n' "$state" | sed -n 2p)")
   done
 
   # Which resources this restart owns: anything running, plus anything that is
   # enabled and therefore expected to be running. A unit that is disabled and
-  # inactive is left alone — restart must not resurrect it.
+  # inactive is left alone — restart must not resurrect it, and neither must a
+  # tmux session that was not there.
   for i in "${!RES_NAME[@]}"; do
-    if [ "${active_of[$i]}" = active ] || [ "${enabled_of[$i]}" = enabled ]; then
+    if [ "${active_of[$i]:-}" = active ] || [ "${active_of[$i]:-}" = running ] \
+      || [ "${enabled_of[$i]:-}" = enabled ]; then
       wanted+=("$i")
     else
-      log_info "${RES_NAME[$i]}: disabled and inactive, skipped"
+      log_info "${RES_NAME[$i]}: not running, skipped"
     fi
   done
 
@@ -584,7 +734,7 @@ do_restart() {
   # then fail instead of reconnecting. Going all the way down and back up is
   # the only order that respects the Requires= chain.
   for ((i = ${#wanted[@]} - 1; i >= 0; i--)); do
-    local idx="${wanted[$i]}"
+    idx="${wanted[$i]}"
     log_info "stop ${RES_KIND[$idx]}:${RES_NAME[$idx]}"
     if [ "${RES_KIND[$idx]}" = session ]; then
       apply_one session "${RES_NAME[$idx]}" stop || failed+=("session:${RES_NAME[$idx]}")
@@ -596,7 +746,6 @@ do_restart() {
   done
 
   # Only the units this restart owns may be waited on at the end.
-  local -a touched=()
   for i in "${!wanted[@]}"; do
     idx="${wanted[$i]}"
     [ "${RES_KIND[$idx]}" = unit ] && touched+=("${RES_NAME[$idx]}")
@@ -665,6 +814,7 @@ main() {
   case "$LINES" in
     '' | *[!0-9]*) log_err "-n must be a positive number"; exit 2 ;;
   esac
+  [ "$LINES" -gt 0 ] || { log_err "-n must be a positive number"; exit 2; }
 
   load_config
   load_manifest

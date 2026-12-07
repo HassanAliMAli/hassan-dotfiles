@@ -184,16 +184,17 @@ step_oracle() {
   # The VM is optional on a fresh laptop: an unreachable host must never fail
   # the bootstrap, so this step only writes the config and reports.
   local conf="$HOME/.config/hdf/oracle.conf"
-  local key="$HOME/Desktop/private-key.key"
 
   if [ -f "$conf" ]; then
     log_info "$conf exists, leaving it unchanged"
+  elif [ "$DRY_RUN" = 1 ]; then
+    printf '+ write %s\n' "$conf"
+    return 0
   else
-    run mkdir -p "$(dirname "$conf")"
-    if [ "$DRY_RUN" = 1 ]; then
-      printf '+ write %s\n' "$conf"
-    else
-      cat >"$conf" <<'EOF'
+    run mkdir -p "$(dirname "$conf")" || return 1
+    # A failed write must not be reported as "wrote": the file is the only
+    # thing standing between the user and "no oracle config".
+    if ! cat >"$conf" <<'EOF'
 # Oracle VM connection details, read by `oracle` (scripts/oracle).
 # ORACLE_HOST is the tailnet MagicDNS name; the fallback is the public IP used
 # when DNS or the tailnet is unavailable.
@@ -203,25 +204,48 @@ ORACLE_IDENTITY=$HOME/Desktop/private-key.key
 ORACLE_FALLBACK_IP=140.245.37.253
 ORACLE_TIMEOUT=15
 ORACLE_SETTLE=25
-ORACLE_TMUX_SESSION=oracle
 EOF
-      chmod 600 "$conf"
-      log_ok "wrote $conf"
+    then
+      log_err "could not write $conf"
+      return 1
     fi
+    chmod 600 "$conf" || { log_err "could not chmod $conf"; return 1; }
+    log_ok "wrote $conf"
   fi
 
   [ "$DRY_RUN" = 1 ] && return 0
 
-  if [ ! -r "$key" ]; then
-    log_warn "no SSH key at $key; oracle will not connect until you place one"
+  # The reachability probe reads the same config `oracle` does, so the two
+  # cannot disagree about which host is being described.
+  local host='' user='' identity='' fallback=''
+  # shellcheck source=/dev/null
+  . "$conf" 2>/dev/null || true
+  host="${ORACLE_HOST:-}"
+  user="${ORACLE_USER:-ubuntu}"
+  identity="${ORACLE_IDENTITY:-$HOME/Desktop/private-key.key}"
+  fallback="${ORACLE_FALLBACK_IP:-}"
+
+  if [ ! -r "$identity" ]; then
+    log_warn "no SSH key at $identity; oracle will not connect until you place one"
     return 0
   fi
-  if timeout 25 ssh -i "$key" -o BatchMode=yes -o ConnectTimeout=10 \
-    "ubuntu@hassan-cloud-system" true 2>/dev/null; then
-    log_ok "Oracle VM reachable over the tailnet"
-  else
-    log_warn "Oracle VM not reachable now; oracle will fall back to the public IP"
+
+  local candidate reached=0
+  for candidate in $host $fallback; do
+    [ -n "$candidate" ] || continue
+    if timeout 25 ssh -i "$identity" -o BatchMode=yes -o ConnectTimeout=10 \
+      "$user@$candidate" true 2>/dev/null; then
+      log_ok "Oracle VM reachable at $candidate"
+      reached=1
+      break
+    fi
+    log_warn "cannot reach $candidate"
+  done
+
+  if [ "$reached" = 0 ]; then
+    log_warn "Oracle VM not reachable now; oracle will retry on each run"
   fi
+
   return 0
 }
 
