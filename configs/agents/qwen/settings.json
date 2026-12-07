@@ -3,7 +3,7 @@
     "openai": [
       {
         "id": "deepseek-v4.1-flash:free",
-        "name": "DeepSeek V4.1 Flash (Free)",
+        "name": "Token Harbor",
         "envKey": "TOKENHARBOR_API_KEY",
         "baseUrl": "https://tokenharbor.ai/v1"
       },
@@ -12,6 +12,36 @@
         "name": "MiMo V2.6 Flash (Free)",
         "envKey": "TOKENHARBOR_API_KEY",
         "baseUrl": "https://tokenharbor.ai/v1"
+      },
+      {
+        "id": "DeepSeek-V4.1-Flash-1017-Free",
+        "name": "Openference",
+        "envKey": "OPENFERENCE_API_KEY",
+        "baseUrl": "https://api.openference.com/v1"
+      },
+      {
+        "id": "recursive/flint-v1.1:free",
+        "name": "OpenRouter",
+        "envKey": "OPENROUTER_API_KEY",
+        "baseUrl": "https://openrouter.ai/api/v1"
+      },
+      {
+        "id": "deepseek/deepseek-v4.1-flash-1017-free",
+        "name": "TokenRouter",
+        "envKey": "TOKENROUTER_API_KEY",
+        "baseUrl": "https://api.tokenrouter.com/v1"
+      },
+      {
+        "id": "DeepSeek-V4.1-Flash",
+        "name": "HCN Sec",
+        "envKey": "CODECRAFT_API_KEY",
+        "baseUrl": "https://api.hcnsec.cn/v1"
+      },
+      {
+        "id": "deepseek-v4.1-flash-free",
+        "name": "100MilionSeek",
+        "envKey": "MILIONSEEK_API_KEY",
+        "baseUrl": "https://100milionseek.top/v1"
       }
     ]
   },

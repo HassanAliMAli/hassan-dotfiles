@@ -43,3 +43,11 @@ key_file = "codecraf.key"
 env_key = "CODECRAFT_API_KEY"
 model = "DeepSeek-V4.1-Flash"
 context = 1048576
+
+[providers.milionseek]
+name = "100MilionSeek"
+openai_base_url = "https://100milionseek.top/v1"
+key_file = "milionseek.key"
+env_key = "MILIONSEEK_API_KEY"
+model = "deepseek-v4.1-flash-free"
+context = 198000

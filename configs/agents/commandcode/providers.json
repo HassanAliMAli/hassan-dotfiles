@@ -58,6 +58,17 @@
           "contextWindow": 1048576
         }
       }
+    },
+    "milionseek": {
+      "name": "100MilionSeek",
+      "baseURL": "https://100milionseek.top/v1",
+      "apiKey": "!cat ~/.config/secrets/milionseek.key",
+      "models": {
+        "deepseek-v4.1-flash-free": {
+          "name": "deepseek-v4.1-flash-free",
+          "contextWindow": 198000
+        }
+      }
     }
   }
 }
