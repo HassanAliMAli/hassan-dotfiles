@@ -77,17 +77,18 @@ def qwen_entry(settings, provider, spec, model):
     if not isinstance(openai, list):
         raise ValueError("Qwen modelProviders.openai must be a list")
     env_key = spec.get("env_key", provider.upper().replace("-", "_") + "_API_KEY")
-    entry = {"id": model, "name": spec.get("name", provider),
-             "envKey": env_key, "baseUrl": spec["openai_base_url"]}
     for index, item in enumerate(openai):
         # A model id can be offered by more than one provider. Match the
         # connection too so attaching one provider never overwrites another.
         if (isinstance(item, dict) and item.get("id") == model
                 and item.get("envKey") == env_key):
-            openai[index] = {**item, **entry}
-            break
-    else:
-        openai.append(entry)
+            # Refresh the connection but keep the display name the file
+            # already uses: Qwen entries are named after the model, not the
+            # provider, and rewriting that renames a working entry.
+            item.update({"baseUrl": spec["openai_base_url"]})
+            return
+    openai.append({"id": model, "name": spec.get("name", provider),
+                   "envKey": env_key, "baseUrl": spec["openai_base_url"]})
 
 
 def mimo_entry(settings, provider, spec, model, context_window):
@@ -98,8 +99,13 @@ def mimo_entry(settings, provider, spec, model, context_window):
     entry = registry.setdefault(provider, {})
     entry.update({"name": spec["name"], "npm": "@ai-sdk/openai-compatible"})
     options = entry.setdefault("options", {})
-    options.update({"baseURL": spec["openai_base_url"],
-                    "apiKey": "{file:~/.config/secrets/" + key_name(spec, provider) + "}"})
+    options["baseURL"] = spec["openai_base_url"]
+    # Keep whatever credential form the file already uses. MiMo documents
+    # {env:VAR}, and rewriting a working {env:...} to OpenCode's {file:...}
+    # would change how a configured provider authenticates.
+    if "apiKey" not in options:
+        options["apiKey"] = ("{file:~/.config/secrets/"
+                             + key_name(spec, provider) + "}")
     model_entry = entry.setdefault("models", {}).setdefault(model, {})
     model_entry.setdefault("name", model)
     limit = model_entry.setdefault("limit", {})

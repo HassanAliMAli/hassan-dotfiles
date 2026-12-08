@@ -19,6 +19,7 @@ RUN_PACKAGES=0   # subset: run only the packages step
 RUN_LINKS=0      # subset: run only the links step
 RUN_PROVIDERS=0  # subset: run only the providers step
 RUN_SERVICES=0   # subset: run only the user-service step
+RUN_ORACLE=0     # subset: run only the Oracle VM config step
 RUN_ALL=1        # default: everything except providers
 
 # --- Libraries ----------------------------------------------------------------
@@ -49,6 +50,7 @@ Options:
   --links          Run only the links step
   --providers      Run only the providers step
   --services       Run only the Claude Desktop proxy service step
+  --oracle         Write the Oracle VM config and check reachability
   --all            Run everything except providers (default)
   -h, --help       Show this help and exit
 EOF
@@ -74,6 +76,7 @@ while [ "$#" -gt 0 ]; do
     --links)      RUN_LINKS=1; RUN_ALL=0 ;;
     --providers)  RUN_PROVIDERS=1; RUN_ALL=0 ;;
     --services)   RUN_SERVICES=1; RUN_ALL=0 ;;
+    --oracle)     RUN_ORACLE=1; RUN_ALL=0 ;;
     --all)        RUN_ALL=1 ;;
     -h|--help)    usage; exit 0 ;;
     *)
@@ -177,8 +180,76 @@ step_services() {
   fi
 }
 
-step_summary() {
-  log_info "summary: ${PKG_INSTALLED:-0} installed, ${PKG_UPDATED:-0} updated, ${PKG_FAILED:-0} package failures; ${LINK_OK:-0} links ok, ${LINK_FAILED:-0} link failures; ${SECRETS_MISSING:-0} missing keys"
+step_oracle() {
+  # The VM is optional on a fresh laptop: an unreachable host must never fail
+  # the bootstrap, so this step only writes the config and reports.
+  local conf="$HOME/.config/hdf/oracle.conf"
+
+  if [ -f "$conf" ]; then
+    log_info "$conf exists, leaving it unchanged"
+  elif [ "$DRY_RUN" = 1 ]; then
+    printf '+ write %s\n' "$conf"
+    return 0
+  else
+    run mkdir -p "$(dirname "$conf")" || return 1
+    # A failed write must not be reported as "wrote": the file is the only
+    # thing standing between the user and "no oracle config".
+    if ! cat >"$conf" <<'EOF'
+# Oracle VM connection details, read by `oracle` (scripts/oracle).
+# ORACLE_HOST is the tailnet MagicDNS name; the fallback is the public IP used
+# when DNS or the tailnet is unavailable.
+ORACLE_HOST=hassan-cloud-system
+ORACLE_USER=ubuntu
+ORACLE_IDENTITY=$HOME/Desktop/private-key.key
+ORACLE_FALLBACK_IP=140.245.37.253
+ORACLE_TIMEOUT=15
+ORACLE_SETTLE=25
+EOF
+    then
+      log_err "could not write $conf"
+      return 1
+    fi
+    chmod 600 "$conf" || { log_err "could not chmod $conf"; return 1; }
+    log_ok "wrote $conf"
+  fi
+
+  [ "$DRY_RUN" = 1 ] && return 0
+
+  # The reachability probe reads the same config `oracle` does, so the two
+  # cannot disagree about which host is being described.
+  local host='' user='' identity='' fallback=''
+  # shellcheck source=/dev/null
+  . "$conf" 2>/dev/null || true
+  host="${ORACLE_HOST:-}"
+  user="${ORACLE_USER:-ubuntu}"
+  identity="${ORACLE_IDENTITY:-$HOME/Desktop/private-key.key}"
+  fallback="${ORACLE_FALLBACK_IP:-}"
+
+  if [ ! -r "$identity" ]; then
+    log_warn "no SSH key at $identity; oracle will not connect until you place one"
+    return 0
+  fi
+
+  local candidate reached=0
+  for candidate in $host $fallback; do
+    [ -n "$candidate" ] || continue
+    if timeout 25 ssh -i "$identity" -o BatchMode=yes -o ConnectTimeout=10 \
+      "$user@$candidate" true 2>/dev/null; then
+      log_ok "Oracle VM reachable at $candidate"
+      reached=1
+      break
+    fi
+    log_warn "cannot reach $candidate"
+  done
+
+  if [ "$reached" = 0 ]; then
+    log_warn "Oracle VM not reachable now; oracle will retry on each run"
+  fi
+
+  return 0
+}
+
+step_summary() {  log_info "summary: ${PKG_INSTALLED:-0} installed, ${PKG_UPDATED:-0} updated, ${PKG_FAILED:-0} package failures; ${LINK_OK:-0} links ok, ${LINK_FAILED:-0} link failures; ${SECRETS_MISSING:-0} missing keys"
 }
 
 # --- Main ---------------------------------------------------------------------
@@ -207,6 +278,9 @@ main() {
   fi
   if [ "$RUN_ALL" = 1 ] || [ "$RUN_SERVICES" = 1 ]; then
     step_services || failed=1
+  fi
+  if [ "$RUN_ALL" = 1 ] || [ "$RUN_ORACLE" = 1 ]; then
+    step_oracle || failed=1
   fi
   step_summary
   return "$failed"

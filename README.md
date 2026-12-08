@@ -14,6 +14,7 @@ A personal, manifest-driven setup for an Ubuntu development machine. It brings t
 | Provider profiles | Token Harbor, Openference, OpenRouter, HCN Sec and TokenRouter, plus commands to return supported agents to official login |
 | MCP tooling | Context7, Playwright, Chrome DevTools, Serena, Brave Search and GitHub MCP servers |
 | Interface | `hdf`, an interactive terminal menu for common setup and provider operations |
+| Remote machine | `oracle`, one command to start, stop and restart the Oracle VM's desktop, terminal and ledger |
 
 The full package list and installation commands are in [manifest/packages.tsv](manifest/packages.tsv). Availability depends on the machine, package sources and upstream installers. Desktop apps such as VS Code, Chrome, CopyQ and ksnip are **planned, not currently installed by this project**; see the [desktop apps plan](docs/superpowers/plans/2026-12-04-desktop-apps.md).
 
@@ -165,6 +166,85 @@ official-agent claude    # legacy single-agent alias
 `default-all` clears known third-party defaults without touching OpenCode; pass `--include-opencode` or run `default-opencode` to include it. Single-agent options include `claude`, `codex`, `opencode`, `qwen`, `commandcode`, `mimo` and `gemini`; Gemini is inspected but left unchanged. The reset backs up changed files and preserves keys, credentials, sessions, custom provider definitions and unrelated settings. Review its output, restart the agent and complete its official sign-in flow. For OpenCode use `/connect` and `/models`; for Qwen use `/auth`.
 
 Environment variables or project and managed settings can still override global settings. The reset reports relevant environment variable names; start a clean terminal or unset overrides as needed. Claude Desktop has separate settings and is not reset by these commands.
+
+## Oracle VM control
+
+`oracle` drives the Oracle Cloud VM's services from any machine that has this
+repo. One command, subcommands, no SSH aliases:
+
+```bash
+oracle status                  # table of every unit and session
+oracle open desktop            # start + enable the GUI desktop and MT5
+oracle close desktop           # stop + disable the same five units
+oracle restart desktop         # bounce the group
+oracle open terminal           # create the persistent tmux workspace
+oracle close terminal          # kill it
+oracle open all                # desktop + terminal + ledger
+oracle close all               # everything in this setup
+oracle logs ledger -n 50       # recent journal lines per unit
+```
+
+| Target | Resources |
+| --- | --- |
+| `desktop` | `mt5-xvfb`, `desktop-session`, `mt5-vnc`, `mt5-novnc`, `mt5-terminal` |
+| `terminal` | persistent tmux session `oracle` |
+| `ledger` | `market-ledger` |
+| `all` | all three, in that order |
+
+The target map is `manifest/oracle.tsv`; edit it to add a unit or a target.
+`all` is computed, so a new target is picked up automatically.
+
+Set it up once:
+
+```bash
+bash bootstrap.sh --oracle
+```
+
+That writes `~/.config/hdf/oracle.conf` (mode 600) and probes reachability. An
+unreachable VM never fails the bootstrap, so this is safe on a fresh laptop.
+
+```sh
+ORACLE_HOST=hassan-cloud-system          # tailnet MagicDNS name
+ORACLE_USER=ubuntu
+ORACLE_IDENTITY=$HOME/Desktop/private-key.key
+ORACLE_FALLBACK_IP=140.245.37.253        # used when the tailnet is down
+ORACLE_TIMEOUT=15
+ORACLE_SETTLE=25
+```
+
+`ORACLE_HOST`, `ORACLE_FALLBACK_IP`, `ORACLE_USER` and `ORACLE_TIMEOUT` can also
+be set in the environment for one invocation; the environment wins over the file.
+
+What it will not do:
+
+- **Touch SSH or Tailscale.** `tailscaled`, `fail2ban`, `ssh` and port 22 are
+  protected. The script refuses a manifest row naming them and exits before
+  running anything, because blocking those removes the only way back in.
+- **Delete firewall rules.** `close` leaves the tailnet rules for 6080 and 8000
+  in place; a stopped process cannot listen, so the port is closed anyway and
+  `open` stays idempotent.
+- **Stop being reachable when you close `terminal`.** `terminal` means the tmux
+  workspace, not network access.
+
+`close` runs `systemctl disable --now`, so the machine stays closed across a
+reboot; `open` re-enables. Every systemd call is `--no-block` and the command
+then waits for the whole group in one round trip, because `desktop-session`
+(XFCE under `dbus-launch`) ignores `SIGTERM` and systemd's default 90-second
+stop timeout would otherwise stall a six-unit group for minutes.
+
+On the VM, that same behaviour needs one drop-in so the stop is prompt:
+
+```ini
+# /etc/systemd/system/desktop-session.service.d/timeout.conf
+[Service]
+TimeoutStopSec=10
+KillMode=mixed
+```
+
+Apply it once after building the VM; without it `close` and `restart` still work
+but warn that not every unit settled within `ORACLE_SETTLE`.
+
+`hdf` has the same actions under its **oracle** entry.
 
 ## Claude Desktop proxy
 

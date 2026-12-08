@@ -24,6 +24,91 @@
           }
         }
       }
+    },
+    "openference": {
+      "name": "Openference",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://api.openference.com/v1",
+        "apiKey": "{file:~/.config/secrets/openference.key}"
+      },
+      "models": {
+        "DeepSeek-V4.1-Flash-1017-Free": {
+          "name": "DeepSeek-V4.1-Flash-1017-Free",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
+          }
+        }
+      }
+    },
+    "openrouter": {
+      "name": "OpenRouter",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://openrouter.ai/api/v1",
+        "apiKey": "{file:~/.config/secrets/openrouter.key}"
+      },
+      "models": {
+        "recursive/flint-v1.1:free": {
+          "name": "recursive/flint-v1.1:free",
+          "limit": {
+            "context": 262144,
+            "output": 16384
+          }
+        }
+      }
+    },
+    "tokenrouter": {
+      "name": "TokenRouter",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://api.tokenrouter.com/v1",
+        "apiKey": "{file:~/.config/secrets/tokenrouter.key}"
+      },
+      "models": {
+        "deepseek/deepseek-v4.1-flash-1017-free": {
+          "name": "deepseek/deepseek-v4.1-flash-1017-free",
+          "limit": {
+            "context": 128000,
+            "output": 16384
+          }
+        }
+      }
+    },
+    "hcnsec": {
+      "name": "HCN Sec",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://api.hcnsec.cn/v1",
+        "apiKey": "{file:~/.config/secrets/codecraf.key}"
+      },
+      "models": {
+        "DeepSeek-V4.1-Flash": {
+          "name": "DeepSeek-V4.1-Flash",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
+          }
+        }
+      }
+    },
+    "milionseek": {
+      "name": "100MilionSeek",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://100milionseek.top/v1",
+        "apiKey": "{file:~/.config/secrets/milionseek.key}"
+      },
+      "models": {
+        "deepseek-v4.1-flash-free": {
+          "name": "deepseek-v4.1-flash-free",
+          "limit": {
+            "context": 198000,
+            "output": 16384
+          }
+        }
+      }
     }
   }
 }
