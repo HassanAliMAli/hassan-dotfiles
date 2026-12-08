@@ -293,10 +293,15 @@ def link_rows(providers: dict[str, dict]) -> list[tuple[str, str]]:
 
 
 def desired_commands(providers: dict[str, dict]) -> set[str]:
-    """Basenames that generated command links are allowed to own."""
+    """Basenames that generated command links are allowed to own.
+
+    Includes the legacy hand-maintained commands so a caller that only has this
+    function cannot prune links the repo still ships.
+    """
     return {row[1].rsplit("/", 1)[-1] for row in link_rows(providers)} | {
         f"default-{agent}" for agent in OFFICIAL_AGENTS
-    } | {"default-all"}
+    } | {"default-all", "provider-switch", "official-agent", "official-all",
+         "openai-codex"}
 
 
 def env_map_text(providers: dict[str, dict]) -> str:

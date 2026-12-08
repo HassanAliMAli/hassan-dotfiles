@@ -94,10 +94,11 @@ stays reachable.
 
 ```sh
 ORACLE_HOST=hassan-cloud-system          # tailnet MagicDNS name
+ORACLE_USER=ubuntu
 ORACLE_IDENTITY=$HOME/Desktop/private-key.key
 ORACLE_FALLBACK_IP=140.245.37.253        # public IP, used when DNS fails
 ORACLE_TIMEOUT=15
-ORACLE_TMUX_SESSION=oracle
+ORACLE_SETTLE=25
 ```
 
 Resolution order: `ORACLE_HOST` first, then `ORACLE_FALLBACK_IP`. The first
