@@ -1,0 +1,13 @@
+[Unit]
+Description=noVNC for MT5
+After=mt5-vnc.service
+
+[Service]
+Type=simple
+User=ubuntu
+ExecStart=/home/ubuntu/novnc.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

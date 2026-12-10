@@ -13,6 +13,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 MANIFEST="$ROOT/manifest/oracle.tsv"
+VM_MANIFEST="$ROOT/manifest/vm.tsv"
 CONFIG="${HDF_ORACLE_CONFIG:-$HOME/.config/hdf/oracle.conf}"
 
 DRY_RUN="${DRY_RUN:-0}"
@@ -50,6 +51,7 @@ Commands:
   restart <target>     restart running resources, start enabled ones
   status  [target]     show active/enabled state (read-only)
   logs    <target>     show recent journal lines per unit
+  provision    push tracked VM config; reports drift, writes only with --yes
 
 Targets: desktop, terminal, ledger, all
 
@@ -336,12 +338,27 @@ ssh_run() {
   return "$rc"
 }
 
+# ssh_read — run a read-only command even under --dry-run.
+#
+# `provision --dry-run` promises "show me the drift, change nothing", so its
+# reads must really reach the VM. ssh_run stays guarded, so every mutating
+# command still prints instead of running.
+ssh_read() {
+  local cmd="${1:-}" tmp_opts=()
+  mapfile -t tmp_opts < <(ssh_opts)
+  ssh -n "${tmp_opts[@]}" "$ORACLE_USER@$SSH_HOST" "$cmd" 2>/dev/null
+}
+
 resolve_host() {
   local candidate tmp_opts=()
 
   # Dry-run exists for machines that are not set up yet, so the key check
   # comes after it: printing the commands must not need a real key.
-  if [ "$DRY_RUN" = 1 ]; then
+  #
+  # `provision` is the exception: its dry-run must read the VM to report real
+  # drift, so it opts in with PROVISION_NEEDS_HOST=1 and a missing key is a
+  # clear error instead of a silently empty report.
+  if [ "$DRY_RUN" = 1 ] && [ "${PROVISION_NEEDS_HOST:-0}" != 1 ]; then
     SSH_HOST="${ORACLE_HOST:-$ORACLE_FALLBACK_IP}"
     return 0
   fi
@@ -363,6 +380,107 @@ resolve_host() {
   done
 
   die "cannot reach the VM: tried $(printf '%s ' $ORACLE_HOST $ORACLE_FALLBACK_IP | sed 's/ $//')"
+}
+
+# --- VM config manifest -------------------------------------------------------
+#
+# manifest/vm.tsv lists the files that make the VM behave as it does: the
+# systemd units, the drop-ins, and the helper scripts under /home/ubuntu.
+# `oracle provision` diffs and pushes them; see do_provision.
+#
+# Rows are `source<TAB>remote-path<TAB>mode<TAB>owner<TAB>description`. The
+# remote path is data, so the loader constrains where data can aim a
+# root-owned write: anything outside the two roots below is rejected.
+
+VM_SRC=()
+VM_DST=()
+VM_MODE=()
+VM_OWNER=()
+VM_DESC=()
+
+load_vm_manifest() {
+  local src dst mode owner desc seen=''
+
+  [ -f "$VM_MANIFEST" ] || die "no vm manifest at $VM_MANIFEST"
+
+  while IFS=$'\t' read -r src dst mode owner desc || [ -n "${src:-}" ]; do
+    src="${src%$'\r'}"
+    dst="${dst%$'\r'}"
+    mode="${mode%$'\r'}"
+    owner="${owner%$'\r'}"
+    desc="${desc%$'\r'}"
+
+    case "$src" in '' | '#'*) continue ;; esac
+
+    if [ -z "${dst:-}" ] || [ -z "${mode:-}" ] || [ -z "${owner:-}" ] || [ -z "${desc:-}" ]; then
+      die "$VM_MANIFEST: malformed row (need source<TAB>path<TAB>mode<TAB>owner<TAB>desc): $src"
+    fi
+
+    # The source must live in the repo's configs/vm tree. Accepting an
+    # arbitrary path would let a manifest row publish any file on this machine
+    # to the VM as root.
+    case "$src" in
+      configs/vm/*) ;;
+      *) die "$VM_MANIFEST: source '$src' is not under configs/vm/" ;;
+    esac
+    [ -f "$ROOT/$src" ] ||
+      die "$VM_MANIFEST: source '$src' is not a regular file"
+
+    # The roots this repo owns on the VM. Everything here is either a systemd
+    # unit or a file that makes the desktop behave the same way after a
+    # rebuild; nothing outside them is writable by provision.
+    case "$dst" in
+      *..*) die "$VM_MANIFEST: path '$dst' must not contain '..'" ;;
+      /etc/systemd/system/* | \
+      /home/ubuntu/* | \
+      /usr/local/bin/* | \
+      /usr/share/applications/* | \
+      /usr/share/xfce4/helpers/*) ;;
+      *) die "$VM_MANIFEST: path '$dst' is outside the allowed roots" ;;
+    esac
+
+    # The path travels inside remote shell commands, where it is single-quoted.
+    # A quote or a newline in a filename would break out of that quoting and
+    # let a manifest row run arbitrary commands as root on the VM, so the
+    # charset is restricted to what these paths actually need.
+    case "$dst" in
+      *[!a-zA-Z0-9._/-]*)
+        die "$VM_MANIFEST: path '$dst' has characters this manifest does not allow" ;;
+    esac
+    case "$src" in
+      *[!a-zA-Z0-9._/-]*)
+        die "$VM_MANIFEST: source '$src' has characters this manifest does not allow" ;;
+    esac
+
+    case "$mode" in
+      '' | *[!0-7]*) die "$VM_MANIFEST: mode '$mode' is not octal" ;;
+    esac
+    [ "${#mode}" -eq 3 ] ||
+      die "$VM_MANIFEST: mode '$mode' must be three digits"
+
+    case "$owner" in
+      '' | *[!a-z0-9_:@-]*)
+        die "$VM_MANIFEST: owner '$owner' is not user:group" ;;
+    esac
+    case "$owner" in
+      *:*:*) die "$VM_MANIFEST: owner '$owner' must be user:group" ;;
+      *:?*) ;;
+      * | *:) die "$VM_MANIFEST: owner '$owner' must be user:group" ;;
+    esac
+
+    case " $seen " in
+      *" $dst "*) die "$VM_MANIFEST: duplicate destination '$dst'" ;;
+    esac
+    seen="$seen $dst"
+
+    VM_SRC+=("$src")
+    VM_DST+=("$dst")
+    VM_MODE+=("$mode")
+    VM_OWNER+=("$owner")
+    VM_DESC+=("${desc:-}")
+  done <"$VM_MANIFEST"
+
+  [ "${#VM_DST[@]}" -gt 0 ] || die "$VM_MANIFEST: no rows"
 }
 
 # --- Commands -----------------------------------------------------------------
@@ -474,7 +592,224 @@ do_logs() {
   done <<<"$resources"
 }
 
-# --- Mutating commands --------------------------------------------------------
+# --- Provisioning --------------------------------------------------------------
+#
+# Files under /etc/systemd/system and /home/ubuntu are listed in
+# manifest/vm.tsv. provision is read-only by default: it reports drift and
+# writes only what --yes approves, and it never deletes or restarts anything.
+
+PS_STATE=()   # one of: same, differs, absent
+
+# provision_states — fill PS_STATE parallel to VM_DST, in one SSH round trip.
+#
+# Returns 0 always; a row whose remote read fails is `absent`, which is what a
+# missing file is. The comparison is by sha256 so a mode-only difference is not
+# reported as a content difference.
+provision_states() {
+  local i remote='' name sum local_sum rc=0
+
+  PS_STATE=()
+
+  # ssh_read, not ssh_run: `--dry-run` promises "show the drift, change
+  # nothing", and a read writes nothing, so this one path reaches the VM even
+  # in dry-run. resolve_host is told the same with PROVISION_NEEDS_HOST=1.
+  for i in "${!VM_DST[@]}"; do
+    remote="$remote printf '%s|%s\\n' '${VM_DST[$i]}' \"\$(sha256sum '${VM_DST[$i]}' 2>/dev/null | cut -d' ' -f1 || echo MISSING)\";"
+  done
+  remote="$remote true"
+
+  local report=''
+  report="$(ssh_read "$remote")" || rc=$?
+  if [ "$rc" != 0 ]; then
+    log_err "could not read the VM's config files"
+    return 1
+  fi
+
+  local -A remote_sum=()
+  while IFS='|' read -r name sum; do
+    [ -n "$name" ] || continue
+    remote_sum["$name"]="${sum:-MISSING}"
+  done <<<"$report"
+
+  for i in "${!VM_DST[@]}"; do
+    sum="${remote_sum[${VM_DST[$i]}]:-MISSING}"
+    if [ "$sum" = MISSING ]; then
+      PS_STATE+=('absent')
+      continue
+    fi
+    local_sum="$(sha256sum "$ROOT/${VM_SRC[$i]}" 2>/dev/null | cut -d' ' -f1)"
+    if [ "$sum" = "$local_sum" ]; then
+      PS_STATE+=('same')
+    else
+      PS_STATE+=('differs')
+    fi
+  done
+}
+
+# provision_orphans — print remote files in the managed roots that the manifest
+# does not name.
+#
+# Advisory only, and deliberately narrow. Two of the five managed roots are
+# scanned and three are not:
+#
+#   /etc/systemd/system  scanned, OS-owned names filtered
+#   /home/ubuntu         scanned, *.sh only
+#   /usr/local/bin       NOT scanned — every installer (box64, node, snap
+#                        proxies) drops launchers here; "orphan" means nothing
+#   /usr/share/applications, /usr/share/xfce4/helpers
+#                        NOT scanned — every installed package ships entries
+#
+# A drift report whose useful rows are outnumbered 50:1 by package files is a
+# report nobody reads, and an unread report is worse than none.
+provision_orphans() {
+  local listed path known
+  listed="$(ssh_read "ls -1 /etc/systemd/system/*.service /home/ubuntu/*.sh 2>/dev/null; true")" || return 0
+  [ -n "$listed" ] || return 0
+  known=" ${VM_DST[*]} "
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    case "$known" in
+      *" $path "*) continue ;;
+    esac
+    # OS-owned units are not drift: they were never ours to track.
+    case "${path##*/}" in
+      dbus-* | snap.* | systemd-* | getty@* | user@* | ssh* | cron* | \
+      rsync* | chrony* | syslog* | iscsi* | vmtoolsd* | display-manager* | \
+      e2scrub* | fstrim* | man-db* | apt-* | dpkg-* | unattended* | ufw* | \
+      fail2ban* | tailscale*) continue ;;
+    esac
+    printf 'orphan   %s  (not in manifest; left alone)\n' "$path"
+  done <<<"$listed"
+}
+
+# provision_show_diff — print a unified diff of the first 40 lines for a row
+# that differs, so drift can be read before it is accepted.
+provision_show_diff() {
+  local i="$1" remote_copy
+  # No dry-run guard: reading the remote file writes nothing, and a dry-run
+  # that hides the diff would not answer "what would change?".
+  remote_copy="$(ssh_read "cat '${VM_DST[$i]}'" 2>/dev/null)" || return 0
+  # `diff` exits 1 when the files differ, which is the normal case here; under
+  # `set -o pipefail` that would abort the whole report after the first row.
+  printf '%s\n' "$remote_copy" | diff -u --label "VM:${VM_DST[$i]}" \
+    --label "repo:${VM_SRC[$i]}" - "$ROOT/${VM_SRC[$i]}" 2>/dev/null |
+    head -40 | sed 's/^/    /' || true
+}
+
+do_provision_report() {
+  local i changed=0
+  provision_states || return 1
+  for i in "${!VM_DST[@]}"; do
+    printf '%-8s %s  (%s)\n' "${PS_STATE[$i]}" "${VM_DST[$i]}" "${VM_DESC[$i]}"
+    case "${PS_STATE[$i]}" in
+      same) ;;
+      differs)
+        changed=$((changed + 1))
+        provision_show_diff "$i" ;;
+      *)
+        changed=$((changed + 1)) ;;
+    esac
+  done
+  provision_orphans
+  [ "$changed" -eq 0 ] || return 1
+  return 0
+}
+
+# provision_write — replace one remote file with the repo's copy, atomically.
+#
+# Writes to a temp file in the destination directory and renames it into place,
+# so a dropped connection or a full disk leaves the old file intact rather than
+# a half-written unit. Mode and owner are set on the temp file before the
+# rename, so there is no window where the unit is readable with wrong bits.
+#
+# Bytes go over stdin, which is why this does not use ssh_run (it passes -n).
+provision_write() {
+  local dst="${VM_DST[$1]}" src="$ROOT/${VM_SRC[$1]}"
+  local mode="${VM_MODE[$1]}" owner="${VM_OWNER[$1]}"
+  local dir remote tmp_opts=() rc=0
+
+  dir="$(dirname "$dst")"
+  remote="t=\$(mktemp '$dir/.provision.XXXXXX') || exit 1
+cat > \"\$t\" || { rm -f \"\$t\"; exit 1; }
+chmod '$mode' \"\$t\" || { rm -f \"\$t\"; exit 1; }
+chown '$owner' \"\$t\" || { rm -f \"\$t\"; exit 1; }
+mv -f \"\$t\" '$dst' || { rm -f \"\$t\"; exit 1; }"
+
+  if [ "$DRY_RUN" = 1 ]; then
+    # The write itself has to be suppressed here: this function talks to ssh
+    # directly (stdin carries the bytes), so it does not inherit ssh_run's
+    # guard.
+    printf '+ write %s -> %s (%s %s)\n' "${VM_SRC[$1]}" "$dst" "$mode" "$owner"
+    return 0
+  fi
+
+  mapfile -t tmp_opts < <(ssh_opts)
+  # sudo -n applies to the whole snippet: mktemp, chown and mv all need root.
+  ssh "${tmp_opts[@]}" "$ORACLE_USER@$SSH_HOST" "sudo -n sh -c $(printf '%q' "$remote")" \
+    <"$src" >/dev/null || rc=$?
+
+  if [ "$rc" != 0 ]; then
+    log_err "failed to write $dst"
+    return 1
+  fi
+  log_info "wrote $dst"
+  return 0
+}
+
+do_provision() {
+  local i changed=() failed=0 wrote_unit=0
+
+  # The report is the plan: it prints what differs and returns non-zero when
+  # anything does, so a clean VM exits 0 here without asking anything.
+  if do_provision_report; then
+    return 0
+  fi
+
+  for i in "${!VM_DST[@]}"; do
+    [ "${PS_STATE[$i]}" = same ] && continue
+    changed+=("$i")
+  done
+
+  [ "${#changed[@]}" -gt 0 ] || return 1
+
+  # Dry-run never asks (nothing will be written) and never claims it wrote.
+  if [ "$DRY_RUN" = 1 ]; then
+    log_info "dry-run: ${#changed[@]} file(s) would be written"
+    return 1
+  fi
+
+  if ! confirm "write ${#changed[@]} file(s) to the VM?"; then
+    log_warn "skipped: ${#changed[@]} file(s) left unchanged"
+    return 1
+  fi
+
+  for i in "${changed[@]}"; do
+    provision_write "$i" || failed=1
+    case "${VM_DST[$i]}" in
+      /etc/systemd/system/*) wrote_unit=1 ;;
+    esac
+  done
+
+  # One reload, only if a unit actually changed. provision never restarts a
+  # unit: a unit's new config takes effect on its next start, on purpose, so a
+  # push cannot interrupt a running MT5 session.
+  if [ "$wrote_unit" = 1 ] && [ "$DRY_RUN" != 1 ]; then
+    ssh_run 'sudo -n systemctl daemon-reload' >/dev/null || {
+      log_err "daemon-reload failed"
+      failed=1
+    }
+  fi
+
+  # Re-measure rather than trust: a write that reported success but left the
+  # bytes different (wrong mode, unflushed fs) must not exit 0.
+  do_provision_report >/dev/null || {
+    log_warn "drift remains after writing"
+    failed=1
+  }
+
+  return "$failed"
+}
+
 
 confirm() {
   local prompt="${1:-}" answer
@@ -877,9 +1212,16 @@ main() {
 
   case "$action" in
     '') usage >&2; exit 2 ;;
-    status | logs | open | close | restart) ;;
+    status | logs | open | close | restart | provision) ;;
     *) log_err "unknown command: $action"; usage >&2; exit 2 ;;
   esac
+
+  # provision addresses the manifest, not a target: a target here is a
+  # mistake that would otherwise be silently ignored.
+  if [ "$action" = provision ] && [ -n "$target" ]; then
+    log_err "provision takes no target"
+    exit 2
+  fi
 
   case "$LINES" in
     '' | *[!0-9]*) log_err "-n must be a positive number"; exit 2 ;;
@@ -887,7 +1229,16 @@ main() {
   [ "$LINES" -gt 0 ] || { log_err "-n must be a positive number"; exit 2; }
 
   load_config
-  load_manifest
+  # provision reads manifest/vm.tsv; every other command reads
+  # manifest/oracle.tsv. Loading only what the action needs keeps a broken
+  # vm.tsv from blocking `oracle status`.
+  if [ "$action" = provision ]; then
+    load_vm_manifest
+    # provision's dry-run reads the VM, so it needs a real connection.
+    PROVISION_NEEDS_HOST=1
+  else
+    load_manifest
+  fi
   resolve_host
 
   case "$action" in
@@ -896,7 +1247,12 @@ main() {
     open)    do_open "${target:-all}" ;;
     close)   do_close "${target:-all}" ;;
     restart) do_restart "${target:-all}" ;;
+    provision) do_provision ;;
   esac
 }
 
-main "$@"
+# main runs only when this file is executed, not when it is sourced: the
+# verification harness sources it to exercise the manifest loader.
+if [ -z "${ORACLE_NO_MAIN:-}" ]; then
+  main "$@"
+fi
