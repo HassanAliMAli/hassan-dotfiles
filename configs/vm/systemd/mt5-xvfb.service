@@ -1,1 +1,13 @@
-HassanAliMAli
+[Unit]
+Description=Virtual display :99 for desktop
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+ExecStart=/usr/bin/Xvfb :99 -screen 0 1600x900x24 -nolisten tcp
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+[Unit]
+Description=Market Ledger Trading Journal (FastAPI + Static SPA)
+After=network.target tailscaled.service
+Wants=tailscaled.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/market-ledger/backend
+EnvironmentFile=/opt/market-ledger/.env
+ExecStart=/home/ubuntu/.local/bin/uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

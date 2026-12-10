@@ -1,3 +1,15 @@
 # vm: source<TAB>remote-path<TAB>mode<TAB>owner<TAB>description
 # Only paths under /etc/systemd/system/ and /home/ubuntu/ are allowed.
+#
+# These are the files that make the VM behave as it does. `oracle provision`
+# diffs them against the VM and pushes what differs; it never deletes and
+# never restarts a unit. See docs/superpowers/specs/2026-12-10-vm-config-tracking-design.md
 configs/vm/systemd/mt5-xvfb.service	/etc/systemd/system/mt5-xvfb.service	644	root:root	Virtual display :99
+configs/vm/systemd/desktop-session.service	/etc/systemd/system/desktop-session.service	644	root:root	XFCE desktop session on :99
+configs/vm/systemd/desktop-session.service.d/timeout.conf	/etc/systemd/system/desktop-session.service.d/timeout.conf	644	root:root	Short stop timeout for the XFCE group
+configs/vm/systemd/mt5-vnc.service	/etc/systemd/system/mt5-vnc.service	644	root:root	x11vnc on 5900, localhost only
+configs/vm/systemd/mt5-novnc.service	/etc/systemd/system/mt5-novnc.service	644	root:root	noVNC websocket bridge on 6080
+configs/vm/systemd/mt5-terminal.service	/etc/systemd/system/mt5-terminal.service	644	root:root	MetaTrader 5 terminal on :99
+configs/vm/systemd/market-ledger.service	/etc/systemd/system/market-ledger.service	644	root:root	Market Ledger on 8000
+configs/vm/home/desktop-session.sh	/home/ubuntu/desktop-session.sh	755	ubuntu:ubuntu	Launches startxfce4 under dbus
+configs/vm/home/novnc.sh	/home/ubuntu/novnc.sh	755	ubuntu:ubuntu	websockify bridge behind UFW

@@ -1,0 +1,17 @@
+[Unit]
+Description=XFCE desktop session on :99
+After=mt5-xvfb.service
+Requires=mt5-xvfb.service
+
+[Service]
+Type=simple
+User=ubuntu
+Environment=DISPLAY=:99
+Environment=XDG_SESSION_TYPE=x11
+Environment=XDG_CURRENT_DESKTOP=XFCE
+ExecStart=/home/ubuntu/desktop-session.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
