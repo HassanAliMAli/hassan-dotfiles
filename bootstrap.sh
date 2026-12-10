@@ -213,7 +213,14 @@ EOF
     log_ok "wrote $conf"
   fi
 
-  [ "$DRY_RUN" = 1 ] && return 0
+  # Dry-run does not probe (no connection is needed to prove the config path
+  # works), but it does print the drift table: that is the one thing a dry-run
+  # is for here. provision reads the VM itself and is guarded by `|| true`, so
+  # an unreachable VM degrades to a warning like every other path below.
+  if [ "$DRY_RUN" = 1 ]; then
+    "$REPO_ROOT/scripts/oracle" provision --dry-run || true
+    return 0
+  fi
 
   # The reachability probe reads the same config `oracle` does, so the two
   # cannot disagree about which host is being described.
@@ -244,6 +251,18 @@ EOF
 
   if [ "$reached" = 0 ]; then
     log_warn "Oracle VM not reachable now; oracle will retry on each run"
+    return 0
+  fi
+
+  # The VM is up, so make its config match this repo. A difference here is
+  # reported, never fatal: the VM runs fine with old units, and failing the
+  # bootstrap over a stale unit would block every unrelated dotfile step.
+  if [ "$DRY_RUN" = 1 ]; then
+    "$REPO_ROOT/scripts/oracle" provision --dry-run || true
+  else
+    if ! "$REPO_ROOT/scripts/oracle" provision --yes; then
+      log_warn "vm config not fully applied; run: oracle provision"
+    fi
   fi
 
   return 0
