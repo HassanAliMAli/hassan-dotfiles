@@ -435,6 +435,19 @@ load_vm_manifest() {
       *) die "$VM_MANIFEST: path '$dst' is outside the allowed roots" ;;
     esac
 
+    # The path travels inside remote shell commands, where it is single-quoted.
+    # A quote or a newline in a filename would break out of that quoting and
+    # let a manifest row run arbitrary commands as root on the VM, so the
+    # charset is restricted to what these paths actually need.
+    case "$dst" in
+      *[!a-zA-Z0-9._/-]*)
+        die "$VM_MANIFEST: path '$dst' has characters this manifest does not allow" ;;
+    esac
+    case "$src" in
+      *[!a-zA-Z0-9._/-]*)
+        die "$VM_MANIFEST: source '$src' has characters this manifest does not allow" ;;
+    esac
+
     case "$mode" in
       '' | *[!0-7]*) die "$VM_MANIFEST: mode '$mode' is not octal" ;;
     esac
@@ -691,8 +704,99 @@ do_provision_report() {
   return 0
 }
 
+# provision_write — replace one remote file with the repo's copy, atomically.
+#
+# Writes to a temp file in the destination directory and renames it into place,
+# so a dropped connection or a full disk leaves the old file intact rather than
+# a half-written unit. Mode and owner are set on the temp file before the
+# rename, so there is no window where the unit is readable with wrong bits.
+#
+# Bytes go over stdin, which is why this does not use ssh_run (it passes -n).
+provision_write() {
+  local i="$1" dst="${VM_DST[$1]}" src="$ROOT/${VM_SRC[$1]}"
+  local mode="${VM_MODE[$1]}" owner="${VM_OWNER[$1]}"
+  local dir remote tmp_opts=() rc=0
+
+  dir="$(dirname "$dst")"
+  remote="t=\$(mktemp '$dir/.provision.XXXXXX') || exit 1
+cat > \"\$t\" || { rm -f \"\$t\"; exit 1; }
+chmod '$mode' \"\$t\" || { rm -f \"\$t\"; exit 1; }
+chown '$owner' \"\$t\" || { rm -f \"\$t\"; exit 1; }
+mv -f \"\$t\" '$dst' || { rm -f \"\$t\"; exit 1; }"
+
+  if [ "$DRY_RUN" = 1 ]; then
+    # The write itself has to be suppressed here: this function talks to ssh
+    # directly (stdin carries the bytes), so it does not inherit ssh_run's
+    # guard.
+    printf '+ write %s -> %s (%s %s)\n' "${VM_SRC[$1]}" "$dst" "$mode" "$owner"
+    return 0
+  fi
+
+  mapfile -t tmp_opts < <(ssh_opts)
+  # sudo -n applies to the whole snippet: mktemp, chown and mv all need root.
+  ssh "${tmp_opts[@]}" "$ORACLE_USER@$SSH_HOST" "sudo -n sh -c $(printf '%q' "$remote")" \
+    <"$src" >/dev/null || rc=$?
+
+  if [ "$rc" != 0 ]; then
+    log_err "failed to write $dst"
+    return 1
+  fi
+  log_info "wrote $dst"
+  return 0
+}
+
 do_provision() {
-  do_provision_report
+  local i changed=() failed=0 wrote_unit=0
+
+  # The report is the plan: it prints what differs and returns non-zero when
+  # anything does, so a clean VM exits 0 here without asking anything.
+  if do_provision_report; then
+    return 0
+  fi
+
+  for i in "${!VM_DST[@]}"; do
+    [ "${PS_STATE[$i]}" = same ] && continue
+    changed+=("$i")
+  done
+
+  [ "${#changed[@]}" -gt 0 ] || return 1
+
+  # Dry-run never asks (nothing will be written) and never claims it wrote.
+  if [ "$DRY_RUN" = 1 ]; then
+    log_info "dry-run: ${#changed[@]} file(s) would be written"
+    return 1
+  fi
+
+  if ! confirm "write ${#changed[@]} file(s) to the VM?"; then
+    log_warn "skipped: ${#changed[@]} file(s) left unchanged"
+    return 1
+  fi
+
+  for i in "${changed[@]}"; do
+    provision_write "$i" || failed=1
+    case "${VM_DST[$i]}" in
+      /etc/systemd/system/*) wrote_unit=1 ;;
+    esac
+  done
+
+  # One reload, only if a unit actually changed. provisión never restarts a
+  # unit: a unit's new config takes effect on its next start, on purpose, so a
+  # push cannot interrupt a running MT5 session.
+  if [ "$wrote_unit" = 1 ] && [ "$DRY_RUN" != 1 ]; then
+    ssh_run 'sudo -n systemctl daemon-reload' >/dev/null || {
+      log_err "daemon-reload failed"
+      failed=1
+    }
+  fi
+
+  # Re-measure rather than trust: a write that reported success but left the
+  # bytes different (wrong mode, unflushed fs) must not exit 0.
+  do_provision_report >/dev/null || {
+    log_warn "drift remains after writing"
+    failed=1
+  }
+
+  return "$failed"
 }
 
 
