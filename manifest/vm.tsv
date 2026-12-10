@@ -1,0 +1,3 @@
+# vm: source<TAB>remote-path<TAB>mode<TAB>owner<TAB>description
+# Only paths under /etc/systemd/system/ and /home/ubuntu/ are allowed.
+configs/vm/systemd/mt5-xvfb.service	/etc/systemd/system/mt5-xvfb.service	644	root:root	Virtual display :99

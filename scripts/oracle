@@ -13,6 +13,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 MANIFEST="$ROOT/manifest/oracle.tsv"
+VM_MANIFEST="$ROOT/manifest/vm.tsv"
 CONFIG="${HDF_ORACLE_CONFIG:-$HOME/.config/hdf/oracle.conf}"
 
 DRY_RUN="${DRY_RUN:-0}"
@@ -363,6 +364,90 @@ resolve_host() {
   done
 
   die "cannot reach the VM: tried $(printf '%s ' $ORACLE_HOST $ORACLE_FALLBACK_IP | sed 's/ $//')"
+}
+
+# --- VM config manifest -------------------------------------------------------
+#
+# manifest/vm.tsv lists the files that make the VM behave as it does: the
+# systemd units, the drop-ins, and the helper scripts under /home/ubuntu.
+# `oracle provision` diffs and pushes them; see do_provision.
+#
+# Rows are `source<TAB>remote-path<TAB>mode<TAB>owner<TAB>description`. The
+# remote path is data, so the loader constrains where data can aim a
+# root-owned write: anything outside the two roots below is rejected.
+
+VM_SRC=()
+VM_DST=()
+VM_MODE=()
+VM_OWNER=()
+VM_DESC=()
+
+load_vm_manifest() {
+  local src dst mode owner desc seen=''
+
+  [ -f "$VM_MANIFEST" ] || die "no vm manifest at $VM_MANIFEST"
+
+  while IFS=$'\t' read -r src dst mode owner desc || [ -n "${src:-}" ]; do
+    src="${src%$'\r'}"
+    dst="${dst%$'\r'}"
+    mode="${mode%$'\r'}"
+    owner="${owner%$'\r'}"
+    desc="${desc%$'\r'}"
+
+    case "$src" in '' | '#'*) continue ;; esac
+
+    if [ -z "${dst:-}" ] || [ -z "${mode:-}" ] || [ -z "${owner:-}" ] || [ -z "${desc:-}" ]; then
+      die "$VM_MANIFEST: malformed row (need source<TAB>path<TAB>mode<TAB>owner<TAB>desc): $src"
+    fi
+
+    # The source must live in the repo's configs/vm tree. Accepting an
+    # arbitrary path would let a manifest row publish any file on this machine
+    # to the VM as root.
+    case "$src" in
+      configs/vm/*) ;;
+      *) die "$VM_MANIFEST: source '$src' is not under configs/vm/" ;;
+    esac
+    [ -f "$ROOT/$src" ] ||
+      die "$VM_MANIFEST: source '$src' is not a regular file"
+
+    # Two roots, because those are the two places this repo owns on the VM.
+    # `..` is rejected outright rather than resolved: a path that needs it to
+    # reach its target is not a path this manifest should carry.
+    case "$dst" in
+      *..*) die "$VM_MANIFEST: path '$dst' must not contain '..'" ;;
+      /etc/systemd/system/* | /home/ubuntu/*) ;;
+      *) die "$VM_MANIFEST: path '$dst' is outside the allowed roots" ;;
+    esac
+
+    case "$mode" in
+      '' | *[!0-7]*) die "$VM_MANIFEST: mode '$mode' is not octal" ;;
+    esac
+    [ "${#mode}" -eq 3 ] ||
+      die "$VM_MANIFEST: mode '$mode' must be three digits"
+
+    case "$owner" in
+      '' | *[!a-z0-9_:@-]*)
+        die "$VM_MANIFEST: owner '$owner' is not user:group" ;;
+    esac
+    case "$owner" in
+      *:*:*) die "$VM_MANIFEST: owner '$owner' must be user:group" ;;
+      *:?*) ;;
+      * | *:) die "$VM_MANIFEST: owner '$owner' must be user:group" ;;
+    esac
+
+    case " $seen " in
+      *" $dst "*) die "$VM_MANIFEST: duplicate destination '$dst'" ;;
+    esac
+    seen="$seen $dst"
+
+    VM_SRC+=("$src")
+    VM_DST+=("$dst")
+    VM_MODE+=("$mode")
+    VM_OWNER+=("$owner")
+    VM_DESC+=("${desc:-}")
+  done <"$VM_MANIFEST"
+
+  [ "${#VM_DST[@]}" -gt 0 ] || die "$VM_MANIFEST: no rows"
 }
 
 # --- Commands -----------------------------------------------------------------
@@ -899,4 +984,8 @@ main() {
   esac
 }
 
-main "$@"
+# main runs only when this file is executed, not when it is sourced: the
+# verification harness sources it to exercise the manifest loader.
+if [ -z "${ORACLE_NO_MAIN:-}" ]; then
+  main "$@"
+fi
