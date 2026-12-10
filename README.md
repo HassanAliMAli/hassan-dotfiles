@@ -299,17 +299,45 @@ Limits that are deliberate:
 
 ### Desktop notes
 
-Two things about this desktop are not obvious and are now tracked above:
+Four things about this desktop are not obvious, and each cost real time to find:
 
-- **App search is the Whisker Menu** (`xfce4-whiskermenu-plugin`), added as
-  panel plugin 15, left of the Applications menu. Without it the panel has only
+- **The session is a real logind session.** `desktop-session.service` carries
+  `PAMName=login`, so `pam_systemd` exports `XDG_RUNTIME_DIR`, `XDG_SESSION_ID`
+  and a `DBUS_SESSION_BUS_ADDRESS` that points at the systemd user bus.
+  `desktop-session.sh` execs `startxfce4` on that bus and falls back to
+  `dbus-launch` only when there is none, logging the fact, because that branch
+  means portals, polkit and snap apps are degraded.
+- **A stop has to clear the session scope itself.** PAM puts the session's
+  processes in `user.slice/user-1001.slice/session-<id>.scope`, which is not
+  inside this unit's cgroup, so `systemctl stop` leaves xfwm4, the panel,
+  Thunar, ssh-agent and xiccd alive there and logind keeps the session in
+  `State=closing`. `desktop-session-stop.sh` (run as root via the unit's `+`
+  prefix, because `cgroup.kill` is root-only) reads the id the session recorded
+  in `/run/desktop-session/session-id` and clears that scope. Without it every
+  restart leaks a session and its processes.
+- **App search is the Whisker Menu** (`xfce4-whiskermenu-plugin`), panel plugin
+  15, left of the Applications menu. Without it the panel has only
   `applicationsmenu`, which has no search field. `Super+Space` also opens it.
-- **Brave runs from the official arm64 tarball, not the snap.** The snap cannot
-  start here: this desktop lives in `desktop-session.service`'s cgroup, and
-  snapd refuses to create `snap.brave.brave`'s own scope ("is not a snap cgroup
-  for tag snap.brave.brave"). The tarball build has no such requirement. Its
-  launcher is `/usr/local/bin/brave`, which passes `--no-sandbox` because the
-  user-namespace sandbox is unavailable in this nested VM.
+- **Brave runs from the official arm64 tarball, not the snap.** The snap could
+  not start before the session fix: snapd refused to create
+  `snap.brave.brave`'s own scope ("is not a snap cgroup for tag
+  snap.brave.brave") because the desktop ran in an undelegated system cgroup.
+  The tarball build has no such requirement and is checksum-verified, so it
+  stays. Its launcher is `/usr/local/bin/brave`, which passes `--no-sandbox`
+  because the user-namespace sandbox is unavailable in this nested VM.
+
+**Packages the session needs and the manifest cannot express** (`vm.tsv` tracks
+files, not packages): `xdg-desktop-portal`, `xdg-desktop-portal-gtk` for file
+pickers and "Open with", `xfce-polkit` for privilege prompts, `pkexec` for the
+polkit client. `xfce-polkit` is preferred over `mate-polkit`'s agent, which
+cannot register here because it requires `org.gnome.SessionManager`; the mate
+agent is hidden by `~/.config/autostart/polkit-mate-authentication-agent-1.desktop`.
+
+**No audio and no 3D, by design.** The instance has no sound card
+(`/proc/asound/cards` is empty) and its `Virtio 1.0 GPU` has no 3D engine
+(`glxinfo`: `llvmpipe`, `Accelerated: no`). `snd-dummy` would make a card appear
+that only ever produces silence, which is worse than an honest absence. VNC
+carries no audio either. See the architecture spec for the full reasoning.
 
 `bash bootstrap.sh --oracle` runs the provision step after the reachability
 probe, so a working laptop brings a rebuilt VM to the expected state in one

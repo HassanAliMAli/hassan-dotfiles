@@ -6,10 +6,25 @@ Requires=mt5-xvfb.service
 [Service]
 Type=simple
 User=ubuntu
+# Creates a real logind session: pam_systemd exports XDG_RUNTIME_DIR,
+# XDG_SESSION_ID and a DBUS_SESSION_BUS_ADDRESS pointing at the systemd user
+# bus. Without it the session has no runtime dir and user units cannot be
+# activated, which is what made portals and snap apps fail.
+PAMName=login
+# Holds the session id that desktop-session.sh writes, so ExecStopPost can name
+# the scope to kill. PAM puts the session's processes in
+# session-<id>.scope, which is not inside this unit's cgroup.
+RuntimeDirectory=desktop-session
+RuntimeDirectoryMode=0755
 Environment=DISPLAY=:99
 Environment=XDG_SESSION_TYPE=x11
 Environment=XDG_CURRENT_DESKTOP=XFCE
 ExecStart=/home/ubuntu/desktop-session.sh
+# Without this every restart leaves xfwm4, xfce4-panel, Thunar, ssh-agent and
+# xiccd alive in the old scope and logind keeps that session in State=closing.
+# The `+` prefix runs it as root: cgroup.kill is root-only, and this unit runs
+# as ubuntu.
+ExecStopPost=+/home/ubuntu/desktop-session-stop.sh
 Restart=always
 RestartSec=5
 
