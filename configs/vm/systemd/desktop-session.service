@@ -6,6 +6,11 @@ Requires=mt5-xvfb.service
 [Service]
 Type=simple
 User=ubuntu
+# Creates a real logind session: pam_systemd exports XDG_RUNTIME_DIR,
+# XDG_SESSION_ID and a DBUS_SESSION_BUS_ADDRESS pointing at the systemd user
+# bus. Without it the session has no runtime dir and user units cannot be
+# activated, which is what made portals and snap apps fail.
+PAMName=login
 Environment=DISPLAY=:99
 Environment=XDG_SESSION_TYPE=x11
 Environment=XDG_CURRENT_DESKTOP=XFCE
