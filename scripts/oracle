@@ -602,7 +602,7 @@ PS_STATE=()   # one of: same, differs, absent
 # missing file is. The comparison is by sha256 so a mode-only difference is not
 # reported as a content difference.
 provision_states() {
-  local i remote='' line name sum local_sum rc=0
+  local i remote='' name sum local_sum rc=0
 
   PS_STATE=()
 
@@ -713,7 +713,7 @@ do_provision_report() {
 #
 # Bytes go over stdin, which is why this does not use ssh_run (it passes -n).
 provision_write() {
-  local i="$1" dst="${VM_DST[$1]}" src="$ROOT/${VM_SRC[$1]}"
+  local dst="${VM_DST[$1]}" src="$ROOT/${VM_SRC[$1]}"
   local mode="${VM_MODE[$1]}" owner="${VM_OWNER[$1]}"
   local dir remote tmp_opts=() rc=0
 
@@ -779,7 +779,7 @@ do_provision() {
     esac
   done
 
-  # One reload, only if a unit actually changed. provisión never restarts a
+  # One reload, only if a unit actually changed. provision never restarts a
   # unit: a unit's new config takes effect on its next start, on purpose, so a
   # push cannot interrupt a running MT5 session.
   if [ "$wrote_unit" = 1 ] && [ "$DRY_RUN" != 1 ]; then
