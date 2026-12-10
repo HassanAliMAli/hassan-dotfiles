@@ -15,6 +15,22 @@ export XDG_DATA_DIRS="/var/lib/snapd/desktop:${XDG_DATA_DIRS:-/usr/local/share:/
 # what leaked on every restart, and it is also why user units (portals, polkit)
 # could never be activated.
 if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "${XDG_RUNTIME_DIR:-/nonexistent}/bus" ]; then
+  # Publish the session environment before any user unit can be activated.
+  # Units started later by the user manager (xdg-desktop-portal-gtk,
+  # xfce4-notifyd) inherit its environment, not this shell's. Without this they
+  # come up with no DISPLAY and die with "cannot open display: ", which is what
+  # kept the portal and the notification daemon from starting at all.
+  dbus-update-activation-environment --systemd \
+    DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_ID \
+    XDG_SESSION_CLASS XDG_DATA_DIRS XDG_RUNTIME_DIR 2>/dev/null || true
+
+  # Record the session id for desktop-session-stop.sh. PAM moves this process
+  # into session-<id>.scope, which is outside the unit's own cgroup, so a stop
+  # cannot reach it by cgroup alone; the scope has to be named.
+  if [ -n "${RUNTIME_DIRECTORY:-}" ] && [ -n "${XDG_SESSION_ID:-}" ]; then
+    printf '%s\n' "$XDG_SESSION_ID" > "$RUNTIME_DIRECTORY/session-id" 2>/dev/null || true
+  fi
+
   exec startxfce4
 fi
 

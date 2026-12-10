@@ -17,7 +17,8 @@ configs/vm/systemd/mt5-terminal.service	/etc/systemd/system/mt5-terminal.service
 configs/vm/systemd/market-ledger.service	/etc/systemd/system/market-ledger.service	644	root:root	Market Ledger on 8000
 
 # --- session helpers ---------------------------------------------------------
-configs/vm/home/desktop-session.sh	/home/ubuntu/desktop-session.sh	755	ubuntu:ubuntu	Launches startxfce4 under dbus
+configs/vm/home/desktop-session.sh	/home/ubuntu/desktop-session.sh	755	ubuntu:ubuntu	Launches startxfce4 on the PAM session bus
+configs/vm/home/desktop-session-stop.sh	/home/ubuntu/desktop-session-stop.sh	755	ubuntu:ubuntu	Clears the session scope a stop would otherwise leak
 configs/vm/home/novnc.sh	/home/ubuntu/novnc.sh	755	ubuntu:ubuntu	websockify bridge behind UFW
 
 # --- desktop configuration ---------------------------------------------------
