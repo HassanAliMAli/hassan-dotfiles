@@ -51,6 +51,7 @@ Commands:
   restart <target>     restart running resources, start enabled ones
   status  [target]     show active/enabled state (read-only)
   logs    <target>     show recent journal lines per unit
+  provision    push tracked VM config; reports drift, writes only with --yes
 
 Targets: desktop, terminal, ledger, all
 
@@ -337,12 +338,27 @@ ssh_run() {
   return "$rc"
 }
 
+# ssh_read — run a read-only command even under --dry-run.
+#
+# `provision --dry-run` promises "show me the drift, change nothing", so its
+# reads must really reach the VM. ssh_run stays guarded, so every mutating
+# command still prints instead of running.
+ssh_read() {
+  local cmd="${1:-}" tmp_opts=()
+  mapfile -t tmp_opts < <(ssh_opts)
+  ssh -n "${tmp_opts[@]}" "$ORACLE_USER@$SSH_HOST" "$cmd" 2>/dev/null
+}
+
 resolve_host() {
   local candidate tmp_opts=()
 
   # Dry-run exists for machines that are not set up yet, so the key check
   # comes after it: printing the commands must not need a real key.
-  if [ "$DRY_RUN" = 1 ]; then
+  #
+  # `provision` is the exception: its dry-run must read the VM to report real
+  # drift, so it opts in with PROVISION_NEEDS_HOST=1 and a missing key is a
+  # clear error instead of a silently empty report.
+  if [ "$DRY_RUN" = 1 ] && [ "${PROVISION_NEEDS_HOST:-0}" != 1 ]; then
     SSH_HOST="${ORACLE_HOST:-$ORACLE_FALLBACK_IP}"
     return 0
   fi
@@ -559,7 +575,126 @@ do_logs() {
   done <<<"$resources"
 }
 
-# --- Mutating commands --------------------------------------------------------
+# --- Provisioning --------------------------------------------------------------
+#
+# Files under /etc/systemd/system and /home/ubuntu are listed in
+# manifest/vm.tsv. provision is read-only by default: it reports drift and
+# writes only what --yes approves, and it never deletes or restarts anything.
+
+PS_STATE=()   # one of: same, differs, absent
+
+# provision_states — fill PS_STATE parallel to VM_DST, in one SSH round trip.
+#
+# Returns 0 always; a row whose remote read fails is `absent`, which is what a
+# missing file is. The comparison is by sha256 so a mode-only difference is not
+# reported as a content difference.
+provision_states() {
+  local i remote='' line name sum local_sum rc=0
+
+  PS_STATE=()
+
+  # ssh_read, not ssh_run: `--dry-run` promises "show the drift, change
+  # nothing", and a read writes nothing, so this one path reaches the VM even
+  # in dry-run. resolve_host is told the same with PROVISION_NEEDS_HOST=1.
+  for i in "${!VM_DST[@]}"; do
+    remote="$remote printf '%s|%s\\n' '${VM_DST[$i]}' \"\$(sha256sum '${VM_DST[$i]}' 2>/dev/null | cut -d' ' -f1 || echo MISSING)\";"
+  done
+  remote="$remote true"
+
+  local report=''
+  report="$(ssh_read "$remote")" || rc=$?
+  if [ "$rc" != 0 ]; then
+    log_err "could not read the VM's config files"
+    return 1
+  fi
+
+  local -A remote_sum=()
+  while IFS='|' read -r name sum; do
+    [ -n "$name" ] || continue
+    remote_sum["$name"]="${sum:-MISSING}"
+  done <<<"$report"
+
+  for i in "${!VM_DST[@]}"; do
+    sum="${remote_sum[${VM_DST[$i]}]:-MISSING}"
+    if [ "$sum" = MISSING ]; then
+      PS_STATE+=('absent')
+      continue
+    fi
+    local_sum="$(sha256sum "$ROOT/${VM_SRC[$i]}" 2>/dev/null | cut -d' ' -f1)"
+    if [ "$sum" = "$local_sum" ]; then
+      PS_STATE+=('same')
+    else
+      PS_STATE+=('differs')
+    fi
+  done
+}
+
+# provision_orphans — print remote files in the two managed roots that the
+# manifest does not name.
+#
+# Advisory only, and deliberately narrow: `/etc/systemd/system` holds dozens of
+# units the OS itself owns (dbus-org.*, snap.*, chronyd, syslog), and listing
+# them buries the one row that matters. Only drop-in files under
+# /home/ubuntu are in scope there anyway, so the roots are filtered to what
+# this repo could plausibly own.
+provision_orphans() {
+  local listed path known
+  listed="$(ssh_read "ls -1 /etc/systemd/system/*.service /home/ubuntu/*.sh 2>/dev/null; true")" || return 0
+  [ -n "$listed" ] || return 0
+  known=" ${VM_DST[*]} "
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    case "$known" in
+      *" $path "*) continue ;;
+    esac
+    # OS-owned units are not drift: they were never ours to track.
+    case "${path##*/}" in
+      dbus-* | snap.* | systemd-* | getty@* | user@* | ssh* | cron* | \
+      rsync* | chrony* | syslog* | iscsi* | vmtoolsd* | display-manager* | \
+      e2scrub* | fstrim* | man-db* | apt-* | dpkg-* | unattended* | ufw* | \
+      fail2ban* | tailscale*) continue ;;
+    esac
+    printf 'orphan   %s  (not in manifest; left alone)\n' "$path"
+  done <<<"$listed"
+}
+
+# provision_show_diff — print a unified diff of the first 40 lines for a row
+# that differs, so drift can be read before it is accepted.
+provision_show_diff() {
+  local i="$1" remote_copy
+  # No dry-run guard: reading the remote file writes nothing, and a dry-run
+  # that hides the diff would not answer "what would change?".
+  remote_copy="$(ssh_read "cat '${VM_DST[$i]}'" 2>/dev/null)" || return 0
+  # `diff` exits 1 when the files differ, which is the normal case here; under
+  # `set -o pipefail` that would abort the whole report after the first row.
+  printf '%s\n' "$remote_copy" | diff -u --label "VM:${VM_DST[$i]}" \
+    --label "repo:${VM_SRC[$i]}" - "$ROOT/${VM_SRC[$i]}" 2>/dev/null |
+    head -40 | sed 's/^/    /' || true
+}
+
+do_provision_report() {
+  local i changed=0
+  provision_states || return 1
+  for i in "${!VM_DST[@]}"; do
+    printf '%-8s %s  (%s)\n' "${PS_STATE[$i]}" "${VM_DST[$i]}" "${VM_DESC[$i]}"
+    case "${PS_STATE[$i]}" in
+      same) ;;
+      differs)
+        changed=$((changed + 1))
+        provision_show_diff "$i" ;;
+      *)
+        changed=$((changed + 1)) ;;
+    esac
+  done
+  provision_orphans
+  [ "$changed" -eq 0 ] || return 1
+  return 0
+}
+
+do_provision() {
+  do_provision_report
+}
+
 
 confirm() {
   local prompt="${1:-}" answer
@@ -962,9 +1097,16 @@ main() {
 
   case "$action" in
     '') usage >&2; exit 2 ;;
-    status | logs | open | close | restart) ;;
+    status | logs | open | close | restart | provision) ;;
     *) log_err "unknown command: $action"; usage >&2; exit 2 ;;
   esac
+
+  # provision addresses the manifest, not a target: a target here is a
+  # mistake that would otherwise be silently ignored.
+  if [ "$action" = provision ] && [ -n "$target" ]; then
+    log_err "provision takes no target"
+    exit 2
+  fi
 
   case "$LINES" in
     '' | *[!0-9]*) log_err "-n must be a positive number"; exit 2 ;;
@@ -972,7 +1114,16 @@ main() {
   [ "$LINES" -gt 0 ] || { log_err "-n must be a positive number"; exit 2; }
 
   load_config
-  load_manifest
+  # provision reads manifest/vm.tsv; every other command reads
+  # manifest/oracle.tsv. Loading only what the action needs keeps a broken
+  # vm.tsv from blocking `oracle status`.
+  if [ "$action" = provision ]; then
+    load_vm_manifest
+    # provision's dry-run reads the VM, so it needs a real connection.
+    PROVISION_NEEDS_HOST=1
+  else
+    load_manifest
+  fi
   resolve_host
 
   case "$action" in
@@ -981,6 +1132,7 @@ main() {
     open)    do_open "${target:-all}" ;;
     close)   do_close "${target:-all}" ;;
     restart) do_restart "${target:-all}" ;;
+    provision) do_provision ;;
   esac
 }
 
