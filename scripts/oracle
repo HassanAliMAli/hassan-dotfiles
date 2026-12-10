@@ -426,12 +426,16 @@ load_vm_manifest() {
     [ -f "$ROOT/$src" ] ||
       die "$VM_MANIFEST: source '$src' is not a regular file"
 
-    # Two roots, because those are the two places this repo owns on the VM.
-    # `..` is rejected outright rather than resolved: a path that needs it to
-    # reach its target is not a path this manifest should carry.
+    # The roots this repo owns on the VM. Everything here is either a systemd
+    # unit or a file that makes the desktop behave the same way after a
+    # rebuild; nothing outside them is writable by provision.
     case "$dst" in
       *..*) die "$VM_MANIFEST: path '$dst' must not contain '..'" ;;
-      /etc/systemd/system/* | /home/ubuntu/*) ;;
+      /etc/systemd/system/* | \
+      /home/ubuntu/* | \
+      /usr/local/bin/* | \
+      /usr/share/applications/* | \
+      /usr/share/xfce4/helpers/*) ;;
       *) die "$VM_MANIFEST: path '$dst' is outside the allowed roots" ;;
     esac
 
@@ -642,14 +646,21 @@ provision_states() {
   done
 }
 
-# provision_orphans — print remote files in the two managed roots that the
-# manifest does not name.
+# provision_orphans — print remote files in the managed roots that the manifest
+# does not name.
 #
-# Advisory only, and deliberately narrow: `/etc/systemd/system` holds dozens of
-# units the OS itself owns (dbus-org.*, snap.*, chronyd, syslog), and listing
-# them buries the one row that matters. Only drop-in files under
-# /home/ubuntu are in scope there anyway, so the roots are filtered to what
-# this repo could plausibly own.
+# Advisory only, and deliberately narrow. Two of the five managed roots are
+# scanned and three are not:
+#
+#   /etc/systemd/system  scanned, OS-owned names filtered
+#   /home/ubuntu         scanned, *.sh only
+#   /usr/local/bin       NOT scanned — every installer (box64, node, snap
+#                        proxies) drops launchers here; "orphan" means nothing
+#   /usr/share/applications, /usr/share/xfce4/helpers
+#                        NOT scanned — every installed package ships entries
+#
+# A drift report whose useful rows are outnumbered 50:1 by package files is a
+# report nobody reads, and an unread report is worse than none.
 provision_orphans() {
   local listed path known
   listed="$(ssh_read "ls -1 /etc/systemd/system/*.service /home/ubuntu/*.sh 2>/dev/null; true")" || return 0

@@ -253,9 +253,17 @@ repo rather than only on the machine:
 ```
 manifest/vm.tsv                       source -> remote path, mode, owner, note
 configs/vm/systemd/*.service          the six units
-configs/vm/systemd/*.service.d/       the timeout drop-in
+configs/vm/systemd/*.service.d/       the timeout and cgroup drop-ins
 configs/vm/home/*.sh                  desktop-session.sh, novnc.sh
+configs/vm/home/.config/xfce4/        panel layout, helpers.rc
+configs/vm/home/.config/mimeapps.list default handlers
+configs/vm/usr/local/bin/brave        Brave launcher
+configs/vm/usr/share/                 Brave menu entry and XFCE helper
 ```
+
+Writable roots: `/etc/systemd/system`, `/home/ubuntu`, `/usr/local/bin`,
+`/usr/share/applications`, `/usr/share/xfce4/helpers`. A manifest row pointing
+anywhere else is rejected at load time.
 
 `oracle provision` compares the VM against those files and reports one state per
 row:
@@ -285,6 +293,23 @@ Limits that are deliberate:
   leaves the old unit intact instead of a half-written one.
 - **Untracked on purpose.** `~/.vnc/passwd` (a secret) and `/opt/market-ledger`
   (application state, not configuration) are not in the manifest.
+- **Untracked installer output.** `/usr/local/bin` and `/usr/share/applications`
+  are not scanned for orphans: every package and installer drops files there,
+  and those rows would bury the six that matter.
+
+### Desktop notes
+
+Two things about this desktop are not obvious and are now tracked above:
+
+- **App search is the Whisker Menu** (`xfce4-whiskermenu-plugin`), added as
+  panel plugin 15, left of the Applications menu. Without it the panel has only
+  `applicationsmenu`, which has no search field. `Super+Space` also opens it.
+- **Brave runs from the official arm64 tarball, not the snap.** The snap cannot
+  start here: this desktop lives in `desktop-session.service`'s cgroup, and
+  snapd refuses to create `snap.brave.brave`'s own scope ("is not a snap cgroup
+  for tag snap.brave.brave"). The tarball build has no such requirement. Its
+  launcher is `/usr/local/bin/brave`, which passes `--no-sandbox` because the
+  user-namespace sandbox is unavailable in this nested VM.
 
 `bash bootstrap.sh --oracle` runs the provision step after the reachability
 probe, so a working laptop brings a rebuilt VM to the expected state in one

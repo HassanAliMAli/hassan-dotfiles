@@ -1,15 +1,35 @@
 # vm: source<TAB>remote-path<TAB>mode<TAB>owner<TAB>description
-# Only paths under /etc/systemd/system/ and /home/ubuntu/ are allowed.
+# Paths must be under one of: /etc/systemd/system, /home/ubuntu,
+# /usr/local/bin, /usr/share/applications, /usr/share/xfce4/helpers.
 #
 # These are the files that make the VM behave as it does. `oracle provision`
 # diffs them against the VM and pushes what differs; it never deletes and
 # never restarts a unit. See docs/superpowers/specs/2026-12-10-vm-config-tracking-design.md
+
+# --- systemd units -----------------------------------------------------------
 configs/vm/systemd/mt5-xvfb.service	/etc/systemd/system/mt5-xvfb.service	644	root:root	Virtual display :99
 configs/vm/systemd/desktop-session.service	/etc/systemd/system/desktop-session.service	644	root:root	XFCE desktop session on :99
 configs/vm/systemd/desktop-session.service.d/timeout.conf	/etc/systemd/system/desktop-session.service.d/timeout.conf	644	root:root	Short stop timeout for the XFCE group
+configs/vm/systemd/desktop-session.service.d/delegate.conf	/etc/systemd/system/desktop-session.service.d/delegate.conf	644	root:root	Delegate cgroup to the session, for snap
 configs/vm/systemd/mt5-vnc.service	/etc/systemd/system/mt5-vnc.service	644	root:root	x11vnc on 5900, localhost only
 configs/vm/systemd/mt5-novnc.service	/etc/systemd/system/mt5-novnc.service	644	root:root	noVNC websocket bridge on 6080
 configs/vm/systemd/mt5-terminal.service	/etc/systemd/system/mt5-terminal.service	644	root:root	MetaTrader 5 terminal on :99
 configs/vm/systemd/market-ledger.service	/etc/systemd/system/market-ledger.service	644	root:root	Market Ledger on 8000
+
+# --- session helpers ---------------------------------------------------------
 configs/vm/home/desktop-session.sh	/home/ubuntu/desktop-session.sh	755	ubuntu:ubuntu	Launches startxfce4 under dbus
 configs/vm/home/novnc.sh	/home/ubuntu/novnc.sh	755	ubuntu:ubuntu	websockify bridge behind UFW
+
+# --- desktop configuration ---------------------------------------------------
+# The panel layout is config, not state: without it the desktop comes back with
+# no app search at all, which is exactly the state this file was added to fix.
+configs/vm/home/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml	/home/ubuntu/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml	644	ubuntu:ubuntu	Panel layout, including the whisker menu
+configs/vm/home/.config/xfce4/helpers.rc	/home/ubuntu/.config/xfce4/helpers.rc	644	ubuntu:ubuntu	XFCE preferred WebBrowser/Terminal
+configs/vm/home/.config/mimeapps.list	/home/ubuntu/.config/mimeapps.list	644	ubuntu:ubuntu	Default handler for http/https/html
+
+# --- brave -------------------------------------------------------------------
+# Brave from the official arm64 tarball, because the snap cannot start in this
+# desktop's cgroup. See the wrapper's own comment for the full reason.
+configs/vm/usr/local/bin/brave	/usr/local/bin/brave	755	root:root	Brave launcher, tarball build
+configs/vm/usr/share/applications/brave-browser.desktop	/usr/share/applications/brave-browser.desktop	644	root:root	Brave entry in the application menu
+configs/vm/usr/share/xfce4/helpers/brave.desktop	/usr/share/xfce4/helpers/brave.desktop	644	root:root	Brave as an XFCE WebBrowser helper
