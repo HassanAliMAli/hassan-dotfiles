@@ -27,6 +27,9 @@ configs/vm/home/novnc.sh	/home/ubuntu/novnc.sh	755	ubuntu:ubuntu	websockify brid
 configs/vm/home/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml	/home/ubuntu/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml	644	ubuntu:ubuntu	Panel layout, including the whisker menu
 configs/vm/home/.config/xfce4/helpers.rc	/home/ubuntu/.config/xfce4/helpers.rc	644	ubuntu:ubuntu	XFCE preferred WebBrowser/Terminal
 configs/vm/home/.config/mimeapps.list	/home/ubuntu/.config/mimeapps.list	644	ubuntu:ubuntu	Default handler for http/https/html
+# The mate polkit agent cannot register in an XFCE session (it needs
+# org.gnome.SessionManager), so it is hidden and xfce-polkit runs instead.
+configs/vm/home/.config/autostart/polkit-mate-authentication-agent-1.desktop	/home/ubuntu/.config/autostart/polkit-mate-authentication-agent-1.desktop	644	ubuntu:ubuntu	Hides the polkit agent that cannot register here
 
 # --- brave -------------------------------------------------------------------
 # Brave from the official arm64 tarball, because the snap cannot start in this
