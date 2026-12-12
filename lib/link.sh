@@ -178,7 +178,7 @@ link_apply_tree() {
 _link_read_manifest() {
   local manifest="${1:-}"
   local fn="${2:-}"
-  local src tgt src_abs tgt_abs
+  local src tgt src_abs
   local ok=0 failed=0
 
   LINK_OK=0
