@@ -1,31 +1,62 @@
 # Vendored agent skills — provenance and licensing
 
 These skills are third-party work, copied here verbatim so a fresh machine gets
-the same set with no network access. Each one is the property of its upstream
-author and is used under that project's license. This repository does not
-relicense them.
+the same set with no network access. Each one belongs to its upstream author and
+is used under that project's license. The repository's own [LICENSE](../../../LICENSE)
+covers the bootstrap tooling, **not** these directories.
+
+## Skills by upstream
+
+All five upstreams were checked against the GitHub API. Only one has no license
+file, and it is called out below.
 
 | Skills | Upstream | License |
 | --- | --- | --- |
-| `agents-sdk`, `basin`, `cf-cli`, `cloudflare`, `cloudflare-app-bootstrap`, `cloudflare-email-service`, `cloudflare-one`, `cloudflare-one-migrations`, `durable-objects`, `frameworks-on-cloudflare`, `gateway-workers`, `k2`, `nextjs-on-cloudflare`, `sandbox-migrate-to-next`, `sandbox-next`, `sandbox-stable`, `turnstile-spin`, `web-perf`, `workers-best-practices`, `workers-development`, `workers-profiling`, `wrangler` | [cloudflare/skills](https://github.com/cloudflare/skills) | Apache-2.0 |
-| `openui` | [thesysdev/skills](https://github.com/thesysdev/skills) | No license file upstream; installed via the skills CLI. Treated as proprietary reference material — do not redistribute this directory outside a personal setup without checking with the authors. |
-| `banner-design`, `brand`, `design`, `design-system`, `slides`, `ui-styling` | [mrgoonie/claudekit-skills](https://github.com/mrgoonie/claudekit-skills) (`design`, `design-system`, `banner-design`, `ui-styling` declare MIT in their frontmatter; `brand` and `slides` carry `author: claudekit` with no license field) | MIT for the declared ones; confirm with upstream for `brand` and `slides` |
-| `ui-ux-pro-max` | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | MIT |
-| `awesome-design-md` | [wearescientist/awesome-design-md](https://github.com/wearescientist/awesome-design-md) | MIT |
-| `reverse-engineer-anything` | [morluto/rea](https://github.com/morluto/rea) via the `rea-agents` npm package | MIT |
+| `agents-sdk`, `basin`, `cf-cli`, `cloudflare`, `cloudflare-app-bootstrap`, `cloudflare-email-service`, `cloudflare-one`, `cloudflare-one-migrations`, `durable-objects`, `frameworks-on-cloudflare`, `gateway-workers`, `k2`, `nextjs-on-cloudflare`, `sandbox-migrate-to-next`, `sandbox-next`, `sandbox-stable`, `turnstile-spin`, `web-perf`, `workers-best-practices`, `workers-development`, `workers-profiling`, `wrangler` (22) | [cloudflare/skills](https://github.com/cloudflare/skills) | Apache-2.0 |
+| `banner-design`, `brand`, `design`, `design-system`, `slides`, `ui-styling`, `ui-ux-pro-max` (7) | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | MIT (repository `LICENSE`) |
+| `awesome-design-md` | [wearescientist/awesome-design-md](https://github.com/wearescientist/awesome-design-md) | MIT (repository `LICENSE`) |
+| `reverse-engineer-anything` | [morluto/rea](https://github.com/morluto/rea), installed via the `rea-agents` npm package | MIT (repository `LICENSE`) |
+| `openui` | [thesysdev/skills](https://github.com/thesysdev/skills) | **No license file upstream** — see below |
 
-`ui-styling/canvas-fonts/` contains font files and `ui-ux-pro-max/data/` contains
-Google Fonts metadata and Phosphor icon data. Those retain their own upstream
-licenses; see `ui-ux-pro-max/data/google-font-licenses.json` and the font files'
-embedded license metadata.
+Earlier revisions of this table listed `ui-ux-pro-max` separately and grouped the
+other six under `mrgoonie/claudekit-skills`. That was wrong: `SKILL.md` hashes for
+all seven match `nextlevelbuilder/ui-ux-pro-max-skill` exactly, and the
+`claudekit` string in their frontmatter is the author name inside that repo.
+`.skill-lock.json` is authoritative here; this table now matches it.
 
-`.skill-lock.json` is the skills CLI's record of where each skill came from and
-at which upstream commit or folder hash. It is the machine-readable companion to
-this table; keep them consistent when adding a skill.
+## The `openui` skill
 
-To update a skill, reinstall from upstream and re-vendor:
+`thesysdev/skills` publishes `skills/openui/` with no LICENSE file and no license
+field in its frontmatter. The MIT-licensed [thesysdev/openui](https://github.com/thesysdev/openui)
+is a different repository and does not contain this skill, so it does not grant
+rights over it.
+
+It is vendored here because it is part of this machine's working setup and was
+installed through the public skills registry (`npx skills add thesysdev/skills`).
+No license is asserted over it by this repository. If you intend to rely on this
+repo as more than a personal configuration backup, confirm the terms with the
+upstream authors first, or remove `configs/agents/skills/openui/` and install it
+locally instead:
 
 ```bash
-python3 scripts/sync-skills --from-home
-python3 scripts/sync-skills --check
+npx skills add thesysdev/skills --skill openui
+```
+
+## Other third-party material
+
+`ui-styling/canvas-fonts/` contains font files, and `ui-ux-pro-max/data/` contains
+Google Fonts metadata and Phosphor icon data. These retain their own upstream
+licenses; see `ui-ux-pro-max/data/google-font-licenses.json` and the license
+metadata embedded in the font files. `ui-styling/LICENSE.txt` is the Apache-2.0
+text shipped with that skill's assets.
+
+`.skill-lock.json` records where each skill came from and the upstream commit or
+folder hash. It is the machine-readable companion to this table; keep them
+consistent when adding a skill.
+
+## Updating a skill
+
+```bash
+python3 scripts/sync-skills --from-home   # vendor new/changed installs
+python3 scripts/sync-skills --check       # report drift, exit 1 on any
 ```

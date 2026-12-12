@@ -146,9 +146,11 @@ large (`ui-styling` and `ui-ux-pro-max` are several MB each because they bundle
 fonts and data; `awesome-design-md` bundles 71 brand `DESIGN.md` files).
 
 Vendored skills are third-party work and keep their upstream licenses; see
-[configs/agents/skills/PROVENANCE.md](configs/agents/skills/PROVENANCE.md) before
-redistributing any of them. The OpenUI skill ships no upstream license file, so it
-is reference material for personal use only.
+[configs/agents/skills/PROVENANCE.md](configs/agents/skills/PROVENANCE.md) for the
+per-skill breakdown before redistributing any of them. The repository's own
+[LICENSE](LICENSE) covers the bootstrap tooling and manifests, not these
+directories. One skill, `openui`, has no upstream license file; it is included as
+part of this machine's working setup with no license asserted over it.
 
 The `openui` skill was audited by Snyk at medium risk for two documentation
 passages: a Slack `app_mention` flow that passes message text to a model, and
