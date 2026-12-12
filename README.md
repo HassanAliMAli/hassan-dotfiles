@@ -98,16 +98,39 @@ python3 scripts/sync-skills --check       # report drift between repo and live
 python3 scripts/sync-skills --from-home   # vendor live skills into the repo
 ```
 
-Add a skill with the skills CLI while in a throwaway directory, then vendor it:
+Add a skill with the skills CLI, then vendor it. Run the install from a throwaway
+directory so the CLI's `skills-lock.json` does not land in a real project, and let
+`sync-skills` do the copying: it skips skills that are already linked and only
+vendors genuinely new installs.
 
 ```bash
 cd "$(mktemp -d)"
-npx skills add thesysdev/skills --skill openui
-cp -r ~/.agents/skills/openui "$OLDPWD/configs/agents/skills/"
-cd "$OLDPWD"
-python3 scripts/sync-skills --from-home    # also regenerates the manifest
-bash bootstrap.sh --links
+npx skills add wearescientist/awesome-design-md --skill awesome-design-md
+python3 "$OLDPWD/scripts/sync-skills" --from-home   # vendoring + manifest
+cd "$OLDPWD" && bash bootstrap.sh --links
 ```
+
+### What a fresh machine gets
+
+`bootstrap.sh` installs every MCP server and links every skill with no extra
+step, because both are declared in the repo:
+
+| What | Declared in | Installed by |
+| --- | --- | --- |
+| MCP servers | `manifest/packages.tsv` (`context7-mcp`, `playwright-mcp`, `chrome-devtools-mcp`, `serena`, `brave-search-mcp-server`, `github-mcp-server`) | `scripts/install-mcp` / `scripts/install-github-mcp`, run by the packages step |
+| MCP binaries on `PATH` | `manifest/shims.tsv` | the shims step |
+| Skills (32) | `manifest/skill-links.tsv` + `configs/agents/skills/` | the links step (vendored, so no network needed) |
+| Agent configs | `manifest/links.tsv` | the links step |
+
+Dependencies are ordered so this works from a bare machine: `nodejs`, `curl` and
+`uv` come before the MCP packages that need them, and packages run before shims
+and links. Two things still need your input, and bootstrap reports them rather
+than inventing them: API keys (`manifest/secrets.tsv`, e.g. the Brave key that
+`brave-search` reads via `BRAVE_API_KEY_FILE`) and provider logins.
+
+Nothing downloads a skill at bootstrap time. The skills are committed, so a fresh
+machine gets exactly the versions in this repo even offline. To pull updates,
+re-run the skills CLI and `sync-skills --from-home`, then commit.
 
 The live install writes `skills-lock.json` into the current directory; running it
 from a temporary directory keeps that artefact out of your projects. Commit the
