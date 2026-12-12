@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bootstrap.sh — entrypoint for hassan-dot-files.
+# bootstrap.sh — entrypoint for hassan-dotfiles.
 #
 # Derives the repo root from its own location, parses the full flag set, sources
 # the libraries under lib/, and runs the bootstrap steps.
@@ -32,7 +32,7 @@ unset _lib
 # --- Usage --------------------------------------------------------------------
 usage() {
   cat <<'EOF'
-hassan-dot-files — declarative machine configuration bootstrap
+hassan-dotfiles — declarative machine configuration bootstrap
 
 Usage: bootstrap.sh [OPTIONS]
 
