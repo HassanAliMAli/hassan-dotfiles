@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Vendor agent skills into the repo and regenerate manifest/skill-links.tsv.
+
+Skills live in configs/agents/skills/<id>/ and are linked into ~/.agents/skills
+by bootstrap (link_apply_tree_manifest), so OpenCode, Codex and other agents that
+read ~/.agents/skills all see the same copies.
+
+Two modes:
+
+  --from-home    Vendor any skill that is installed in ~/.agents/skills but not
+                 yet in the repo. Use this after `npx skills add`, then commit.
+  --check        Report skills that are installed but unvendored, or vendored
+                 but not installed, without writing anything. Exit 1 on drift.
+
+Once a skill is linked, ~/.agents/skills/<id> is a SYMLINK into this repo, so it
+is already the repo copy and must not be copied again. Only real directories are
+fresh installs worth vendoring; that distinction is what makes the mode safe to
+re-run. Caches (__pycache__) and compiled files are excluded.
+"""
+import argparse
+import filecmp
+import json
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+REPO_SKILLS = ROOT / "configs/agents/skills"
+HOME_SKILLS = Path.home() / ".agents/skills"
+MANIFEST = ROOT / "manifest/skill-links.tsv"
+EXCLUDE_DIRS = {"__pycache__", ".git", "node_modules"}
+EXCLUDE_SUFFIXES = {".pyc", ".pyo"}
+
+
+def iter_files(root):
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root)
+        if any(part in EXCLUDE_DIRS for part in rel.parts):
+            continue
+        if path.suffix in EXCLUDE_SUFFIXES:
+            continue
+        yield rel
+
+
+def ignore(_directory, names):
+    return [n for n in names if n in EXCLUDE_DIRS]
+
+
+def copy_tree(src, dst):
+    shutil.copytree(src, dst, dirs_exist_ok=True, ignore=ignore,
+                    copy_function=shutil.copy2)
+
+
+def compare(repo_dir, home_dir):
+    """Return a list of human-readable differences, empty when identical."""
+    diffs = []
+    repo_files = set(iter_files(repo_dir)) if repo_dir.is_dir() else set()
+    home_files = set(iter_files(home_dir))
+    for rel in sorted(home_files - repo_files):
+        diffs.append(f"only in home: {rel}")
+    for rel in sorted(repo_files - home_files):
+        diffs.append(f"only in repo: {rel}")
+    for rel in sorted(repo_files & home_files):
+        if not filecmp.cmp(repo_dir / rel, home_dir / rel, shallow=False):
+            diffs.append(f"content differs: {rel}")
+    return diffs
+
+
+def linked_into_repo(path):
+    """True when PATH is a symlink that already resolves inside this repo.
+
+    bootstrap links each vendored skill directory into ~/.agents/skills, so a
+    linked skill IS the repo copy. Copying it back would be a repo->repo copy.
+    """
+    if not path.is_symlink():
+        return False
+    try:
+        resolved = path.resolve(strict=True)
+    except OSError:
+        return False
+    try:
+        resolved.relative_to(REPO_SKILLS.resolve())
+    except ValueError:
+        return False
+    return True
+
+
+def merge_lock(vendored):
+    """Write the repo skill lock as live entries plus kept vendored entries.
+
+    The skills CLI records provenance in a lock next to the skills directory, but
+    only for the sources it installed through the registry. Some vendored skills
+    (the claudekit design set, REA) were added by other means, and an install run
+    from another directory writes its lock there instead. So: take the live lock,
+    keep any repo entry that is still vendored (an earlier capture), and drop
+    entries for skills that no longer exist here. Nothing is invented.
+    """
+    live_lock = HOME_SKILLS.parent / ".skill-lock.json"
+    repo_lock = REPO_SKILLS / ".skill-lock.json"
+    merged = {}
+
+    if live_lock.is_file():
+        try:
+            merged.update(json.loads(live_lock.read_text()).get("skills", {}))
+        except (OSError, ValueError):
+            print(f"sync-skills: ignoring unreadable {live_lock}", file=sys.stderr)
+    if repo_lock.is_file():
+        try:
+            for name, entry in json.loads(repo_lock.read_text()).get("skills", {}).items():
+                merged.setdefault(name, entry)
+        except (OSError, ValueError):
+            print(f"sync-skills: ignoring unreadable {repo_lock}", file=sys.stderr)
+
+    kept = {name: entry for name, entry in merged.items() if name in vendored}
+    provenance = json.dumps({"version": 3, "skills": kept}, indent=2, sort_keys=True) + "\n"
+    repo_lock.write_text(provenance)
+    missing = sorted(vendored - set(kept))
+    if missing:
+        print(f"sync-skills: no lock provenance for {len(missing)}: {', '.join(missing)}")
+    return kept
+
+
+def write_manifest():
+    skill_ids = sorted(d.name for d in REPO_SKILLS.iterdir()
+                       if d.is_dir() and (d / "SKILL.md").is_file())
+    lines = [
+        "# skill-links: source<TAB>target. Source is a repo-relative skill DIRECTORY",
+        "# (a folder containing SKILL.md), target is home-relative. Directories are",
+        "# linked by link_apply_tree_manifest, separately from file links in links.tsv.",
+        "# Regenerate after adding skills with: python3 scripts/sync-skills",
+    ]
+    for skill in skill_ids:
+        lines.append(f"configs/agents/skills/{skill}\t~/.agents/skills/{skill}")
+    MANIFEST.write_text("\n".join(lines) + "\n")
+    return skill_ids
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--from-home", action="store_true",
+                       help="vendor skills installed in ~/.agents/skills into the repo")
+    group.add_argument("--check", action="store_true",
+                       help="report unvendored or uninstalled skills")
+    args = parser.parse_args()
+
+    if not HOME_SKILLS.is_dir():
+        print(f"sync-skills: no skills directory at {HOME_SKILLS}", file=sys.stderr)
+        return 1
+
+    installed = sorted(d.name for d in HOME_SKILLS.iterdir()
+                       if d.is_dir() and (d / "SKILL.md").is_file())
+    if not installed:
+        print(f"sync-skills: no skills found in {HOME_SKILLS}", file=sys.stderr)
+        return 1
+
+    # A home entry is either a linked repo skill (already vendored, skip) or a
+    # real directory the skills CLI installed and that still needs vendoring.
+    linked = {n for n in installed if linked_into_repo(HOME_SKILLS / n)}
+    fresh = [n for n in installed if n not in linked]
+    repos = {d.name for d in REPO_SKILLS.iterdir() if d.is_dir()} \
+        if REPO_SKILLS.is_dir() else set()
+    unvendored = [n for n in fresh if n not in repos]
+    uninstalled = sorted(repos - set(installed))
+
+    if args.check:
+        for skill in unvendored:
+            print(f"{skill}: installed but not vendored (run --from-home)")
+        for skill in uninstalled:
+            print(f"{skill}: vendored but not installed in {HOME_SKILLS}")
+        if unvendored or uninstalled:
+            return 1
+        print(f"{len(installed)} skills installed, all vendored "
+              f"({len(linked)} linked)")
+        return 0
+
+    removed = []
+    for skill in unvendored:
+        copy_tree(HOME_SKILLS / skill, REPO_SKILLS / skill)
+    # Prune vendored skills that are no longer installed, so the manifest never
+    # advertises a skill the user removed. Linked names stay: they are installed.
+    for skill in uninstalled:
+        shutil.rmtree(REPO_SKILLS / skill)
+        removed.append(skill)
+
+    merge_lock(set(installed))
+
+    skill_ids = write_manifest()
+    print(f"sync-skills: {len(unvendored)} new skill(s) vendored into {REPO_SKILLS}")
+    if removed:
+        print(f"sync-skills: removed {len(removed)} stale: {', '.join(sorted(removed))}")
+    print(f"sync-skills: {len(skill_ids)} skills in {MANIFEST.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, shutil.Error) as exc:
+        if isinstance(exc, shutil.Error):
+            for line in exc.args[0] if exc.args else []:
+                print(f"sync-skills: {line}", file=sys.stderr)
+        else:
+            print(f"sync-skills: {exc}", file=sys.stderr)
+        sys.exit(1)

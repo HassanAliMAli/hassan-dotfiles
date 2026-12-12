@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bootstrap.sh — entrypoint for hassan-dot-files.
+# bootstrap.sh — entrypoint for hassan-dotfiles.
 #
 # Derives the repo root from its own location, parses the full flag set, sources
 # the libraries under lib/, and runs the bootstrap steps.
@@ -32,7 +32,7 @@ unset _lib
 # --- Usage --------------------------------------------------------------------
 usage() {
   cat <<'EOF'
-hassan-dot-files — declarative machine configuration bootstrap
+hassan-dotfiles — declarative machine configuration bootstrap
 
 Usage: bootstrap.sh [OPTIONS]
 
@@ -133,16 +133,42 @@ step_shims() {
 
 step_links() {
   local manifest="$REPO_ROOT/manifest/links.tsv"
+  local skills_manifest="$REPO_ROOT/manifest/skill-links.tsv"
+  local failed=0 files_ok files_failed
+
   if [ ! -f "$manifest" ]; then
     log_err "no links manifest at $manifest"
     return 1
   fi
   # A failed link must not abort the whole bootstrap; report it and let the
-  # summary surface the failure. The engine sets LINK_OK/LINK_FAILED.
+  # summary surface the failure. The engine sets LINK_OK/LINK_FAILED, which are
+  # summed here because skills are linked through a separate directory manifest.
   if ! link_apply_manifest "$manifest"; then
-    log_warn "some links failed; see messages above"
-    return 1
+    log_warn "some file links failed; see messages above"
+    failed=1
   fi
+  files_ok="${LINK_OK:-0}"
+  files_failed="${LINK_FAILED:-0}"
+  LINK_OK=0
+  LINK_FAILED=0
+
+  if [ -f "$skills_manifest" ]; then
+    # Back up replaced skill directories outside ~/.agents/skills: a directory
+    # left beside the skill would be discovered as a second skill of that name.
+    LINK_TREE_BACKUP="$HOME/.local/share/hdf/backups/skills"
+    if ! link_apply_tree_manifest "$skills_manifest"; then
+      log_warn "some skill links failed; see messages above"
+      failed=1
+    fi
+    unset LINK_TREE_BACKUP
+  else
+    log_warn "no skills manifest at $skills_manifest; skills left unlinked"
+  fi
+
+  LINK_OK=$((files_ok + LINK_OK))
+  LINK_FAILED=$((files_failed + LINK_FAILED))
+
+  return "$failed"
 }
 
 step_render() {

@@ -1,0 +1,36 @@
+# skill-links: source<TAB>target. Source is a repo-relative skill DIRECTORY
+# (a folder containing SKILL.md), target is home-relative. Directories are
+# linked by link_apply_tree_manifest, separately from file links in links.tsv.
+# Regenerate after adding skills with: python3 scripts/sync-skills
+configs/agents/skills/agents-sdk	~/.agents/skills/agents-sdk
+configs/agents/skills/awesome-design-md	~/.agents/skills/awesome-design-md
+configs/agents/skills/banner-design	~/.agents/skills/banner-design
+configs/agents/skills/basin	~/.agents/skills/basin
+configs/agents/skills/brand	~/.agents/skills/brand
+configs/agents/skills/cf-cli	~/.agents/skills/cf-cli
+configs/agents/skills/cloudflare	~/.agents/skills/cloudflare
+configs/agents/skills/cloudflare-app-bootstrap	~/.agents/skills/cloudflare-app-bootstrap
+configs/agents/skills/cloudflare-email-service	~/.agents/skills/cloudflare-email-service
+configs/agents/skills/cloudflare-one	~/.agents/skills/cloudflare-one
+configs/agents/skills/cloudflare-one-migrations	~/.agents/skills/cloudflare-one-migrations
+configs/agents/skills/design	~/.agents/skills/design
+configs/agents/skills/design-system	~/.agents/skills/design-system
+configs/agents/skills/durable-objects	~/.agents/skills/durable-objects
+configs/agents/skills/frameworks-on-cloudflare	~/.agents/skills/frameworks-on-cloudflare
+configs/agents/skills/gateway-workers	~/.agents/skills/gateway-workers
+configs/agents/skills/k2	~/.agents/skills/k2
+configs/agents/skills/nextjs-on-cloudflare	~/.agents/skills/nextjs-on-cloudflare
+configs/agents/skills/openui	~/.agents/skills/openui
+configs/agents/skills/reverse-engineer-anything	~/.agents/skills/reverse-engineer-anything
+configs/agents/skills/sandbox-migrate-to-next	~/.agents/skills/sandbox-migrate-to-next
+configs/agents/skills/sandbox-next	~/.agents/skills/sandbox-next
+configs/agents/skills/sandbox-stable	~/.agents/skills/sandbox-stable
+configs/agents/skills/slides	~/.agents/skills/slides
+configs/agents/skills/turnstile-spin	~/.agents/skills/turnstile-spin
+configs/agents/skills/ui-styling	~/.agents/skills/ui-styling
+configs/agents/skills/ui-ux-pro-max	~/.agents/skills/ui-ux-pro-max
+configs/agents/skills/web-perf	~/.agents/skills/web-perf
+configs/agents/skills/workers-best-practices	~/.agents/skills/workers-best-practices
+configs/agents/skills/workers-development	~/.agents/skills/workers-development
+configs/agents/skills/workers-profiling	~/.agents/skills/workers-profiling
+configs/agents/skills/wrangler	~/.agents/skills/wrangler

@@ -13,6 +13,7 @@ A personal, manifest-driven setup for an Ubuntu development machine. It brings t
 | Coding agents | Claude Code, Codex, OpenCode, Qwen Code, Command Code, MiMo Code, Gemini CLI and Antigravity CLI |
 | Provider profiles | Token Harbor, Openference, OpenRouter, HCN Sec and TokenRouter, plus commands to return supported agents to official login |
 | MCP tooling | Context7, Playwright, Chrome DevTools, Serena, Brave Search and GitHub MCP servers |
+| Agent skills | 32 vendored skills (Cloudflare, design and UI, OpenUI, REA) linked into `~/.agents/skills` |
 | Interface | `hdf`, an interactive terminal menu for common setup and provider operations |
 | Remote machine | `oracle`, one command to start, stop and restart the Oracle VM's desktop, terminal and ledger |
 
@@ -28,7 +29,7 @@ cd hassan-dotfiles
 bash bootstrap.sh --dry-run --no-update
 ```
 
-Review [package](manifest/packages.tsv), [link](manifest/links.tsv), [shim](manifest/shims.tsv) and [secret](manifest/secrets.tsv) manifests. Then choose the steps you need:
+Review [package](manifest/packages.tsv), [link](manifest/links.tsv), [skill link](manifest/skill-links.tsv), [shim](manifest/shims.tsv) and [secret](manifest/secrets.tsv) manifests. Then choose the steps you need:
 
 ```bash
 # Install missing packages without updating installed ones
@@ -76,6 +77,84 @@ $EDITOR ~/.config/secrets/openrouter.key
 ```
 
 Use `openference.key`, `tokenharbor.key`, `codecraf.key` (HCN Sec), and `tokenrouter.key` for the other providers. Put the key in its file; do not commit it or paste it into commands or logs. See [manifest/secrets.tsv](manifest/secrets.tsv) for other expected keys. Provider pricing, model availability and account eligibility can change. Openference may require an eligible plan or credit balance even for a model labelled free.
+
+## Agent skills
+
+Skills are reusable instruction bundles that agents load on demand. OpenCode,
+Codex and other agents that follow the `agentskills.io` layout all read
+`~/.agents/skills`, so this repo keeps one copy there and links it out.
+
+Tracked copies live in `configs/agents/skills/<id>/`, and
+[manifest/skill-links.tsv](manifest/skill-links.tsv) maps each one to
+`~/.agents/skills/<id>`. The bootstrap links them as **directories** through
+`link_apply_tree_manifest`, which is deliberately separate from the file-only
+`links.tsv`: a skill is a folder of `SKILL.md`, references, scripts and data, and
+it has to stay one directory. An existing real directory at the target is moved
+aside to a timestamped backup, never merged, so the repo copy always wins.
+
+```bash
+bash bootstrap.sh --links          # link files and skills
+python3 scripts/sync-skills --check       # report drift between repo and live
+python3 scripts/sync-skills --from-home   # vendor live skills into the repo
+```
+
+Add a skill with the skills CLI, then vendor it. Run the install from a throwaway
+directory so the CLI's `skills-lock.json` does not land in a real project, and let
+`sync-skills` do the copying: it skips skills that are already linked and only
+vendors genuinely new installs.
+
+```bash
+cd "$(mktemp -d)"
+npx skills add wearescientist/awesome-design-md --skill awesome-design-md
+python3 "$OLDPWD/scripts/sync-skills" --from-home   # vendoring + manifest
+cd "$OLDPWD" && bash bootstrap.sh --links
+```
+
+### What a fresh machine gets
+
+`bootstrap.sh` installs every MCP server and links every skill with no extra
+step, because both are declared in the repo:
+
+| What | Declared in | Installed by |
+| --- | --- | --- |
+| MCP servers | `manifest/packages.tsv` (`context7-mcp`, `playwright-mcp`, `chrome-devtools-mcp`, `serena`, `brave-search-mcp-server`, `github-mcp-server`) | `scripts/install-mcp` / `scripts/install-github-mcp`, run by the packages step |
+| MCP binaries on `PATH` | `manifest/shims.tsv` | the shims step |
+| Skills (32) | `manifest/skill-links.tsv` + `configs/agents/skills/` | the links step (vendored, so no network needed) |
+| Agent configs | `manifest/links.tsv` | the links step |
+
+Dependencies are ordered so this works from a bare machine: `nodejs`, `curl` and
+`uv` come before the MCP packages that need them, and packages run before shims
+and links. Two things still need your input, and bootstrap reports them rather
+than inventing them: API keys (`manifest/secrets.tsv`, e.g. the Brave key that
+`brave-search` reads via `BRAVE_API_KEY_FILE`) and provider logins.
+
+Nothing downloads a skill at bootstrap time. The skills are committed, so a fresh
+machine gets exactly the versions in this repo even offline. To pull updates,
+re-run the skills CLI and `sync-skills --from-home`, then commit.
+
+The live install writes `skills-lock.json` into the current directory; running it
+from a temporary directory keeps that artefact out of your projects. Commit the
+vendored skill, `manifest/skill-links.tsv` and `.skill-lock.json` so a fresh
+machine gets the same skills with no network access.
+
+Currently vendored (32): Cloudflare (agents SDK, Workers, Durable Objects,
+Sandbox, K2, Basin, Cloudflare One, Email, Turnstile, `cf` CLI, Wrangler), design
+and UI (`design`, `design-system`, `ui-styling`, `ui-ux-pro-max`, `brand`,
+`banner-design`, `slides`, `awesome-design-md`), OpenUI, and
+reverse-engineering (`REA`). Some of these skills ship supporting scripts and are
+large (`ui-styling` and `ui-ux-pro-max` are several MB each because they bundle
+fonts and data; `awesome-design-md` bundles 71 brand `DESIGN.md` files).
+
+Vendored skills are third-party work and keep their upstream licenses; see
+[configs/agents/skills/PROVENANCE.md](configs/agents/skills/PROVENANCE.md) before
+redistributing any of them. The OpenUI skill ships no upstream license file, so it
+is reference material for personal use only.
+
+The `openui` skill was audited by Snyk at medium risk for two documentation
+passages: a Slack `app_mention` flow that passes message text to a model, and
+deploy instructions that can write environment keys or edit `AGENTS.md`. Both are
+guidance, not code that runs during bootstrap. Review a skill before using it; the
+agent runs it with your permissions.
 
 ## Provider switching
 
