@@ -93,6 +93,37 @@
         }
       }
     },
+    "sandbase": {
+      "name": "SandBase",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://api.sandbase.ai/v1",
+        "apiKey": "{file:~/.config/secrets/sandbase.key}"
+      },
+      "compatibility": {
+        "reasoningField": "reasoning_content",
+        "maxTokensField": "max_tokens"
+      },
+      "models": {
+        "deepseek/deepseek-v4.1-flash:free": {
+          "name": "DeepSeek V4.1 Flash (Free)",
+          "releaseDate": "2026-09-10",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"],
+            "temperature": true,
+            "reasoning": {
+              "supported": true
+            }
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          }
+        }
+      }
+    },
     "milionseek": {
       "name": "100MilionSeek",
       "package": "@opencode/ai/providers/openai-compatible",
