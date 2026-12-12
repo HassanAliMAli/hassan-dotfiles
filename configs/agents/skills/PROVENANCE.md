@@ -2,8 +2,13 @@
 
 These skills are third-party work, copied here verbatim so a fresh machine gets
 the same set with no network access. Each one belongs to its upstream author and
-is used under that project's license. The repository's own [LICENSE](../../../LICENSE)
-covers the bootstrap tooling, **not** these directories.
+is used under that project's license.
+
+The repository's [LICENSE](../../../LICENSE) is plain MIT and covers the bootstrap
+scripts, manifests and configuration. It does **not** extend to anything under
+this directory: those skills are governed by their own upstream licenses, itemised
+below. This paragraph is the scope note; it is kept out of the LICENSE file itself
+so GitHub can still detect the license as MIT.
 
 ## Skills by upstream
 

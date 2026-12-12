@@ -19,14 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-This license covers the original work in this repository: the bootstrap
-scripts, manifests, provider tooling and configuration files.
-
-It does NOT cover the third-party material that is vendor-copied into
-configs/agents/skills/. Those skills remain the property of their upstream
-authors and are used under their own licenses, itemised in
-configs/agents/skills/PROVENANCE.md. Where an upstream project ships a license
-file, that file is the governing license for that directory.
