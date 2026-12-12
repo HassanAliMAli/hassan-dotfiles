@@ -125,7 +125,18 @@ step_shims() {
     case "$name" in ''|'#'*) continue;; esac
     case "$name" in *[!a-zA-Z0-9_.-]*|.|..) log_err "invalid shim name: $name"; failed=1; continue;; esac
     case "$target" in '~/'*) target="$HOME/${target#\~/}";; *) log_err "invalid shim target: $target"; failed=1; continue;; esac
-    if [ ! -f "$target" ]; then log_warn "shim target missing: $target"; continue; fi
+    # A moved repo leaves stale shims pointing at the old path. Say so instead of
+    # silently skipping the row: an unresolved shim on PATH fails at runtime, and
+    # a caller like Claude's apiKeyHelper would break with no obvious cause.
+    if [ ! -f "$target" ]; then
+      if [ -L "$HOME/.local/bin/$name" ] && [ ! -e "$HOME/.local/bin/$name" ]; then
+        log_warn "shim $name points at a missing target: $HOME/.local/bin/$name"
+        failed=1
+      else
+        log_warn "shim target missing: $target"
+      fi
+      continue
+    fi
     link_apply "$target" "$HOME/.local/bin/$name" || failed=1
   done < "$REPO_ROOT/manifest/shims.tsv"
   return "$failed"
