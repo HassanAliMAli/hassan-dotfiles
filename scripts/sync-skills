@@ -151,10 +151,19 @@ def main():
         print(f"sync-skills: no skills directory at {HOME_SKILLS}", file=sys.stderr)
         return 1
 
+    # A skill symlink can outlive its target, e.g. after moving the repo. It has
+    # no SKILL.md so it would otherwise be invisible, and a dangling skill on
+    # disk is exactly the kind of drift this command exists to surface.
+    dangling = sorted(p.name for p in HOME_SKILLS.iterdir()
+                      if p.is_symlink() and not p.exists())
+
     installed = sorted(d.name for d in HOME_SKILLS.iterdir()
                        if d.is_dir() and (d / "SKILL.md").is_file())
     if not installed:
         print(f"sync-skills: no skills found in {HOME_SKILLS}", file=sys.stderr)
+        for name in dangling:
+            print(f"sync-skills: dangling skill link: {HOME_SKILLS / name}",
+                  file=sys.stderr)
         return 1
 
     # A home entry is either a linked repo skill (already vendored, skip) or a
@@ -167,11 +176,14 @@ def main():
     uninstalled = sorted(repos - set(installed))
 
     if args.check:
+        for name in dangling:
+            print(f"{name}: dangling link, target is gone "
+                  f"({HOME_SKILLS / name})")
         for skill in unvendored:
             print(f"{skill}: installed but not vendored (run --from-home)")
         for skill in uninstalled:
             print(f"{skill}: vendored but not installed in {HOME_SKILLS}")
-        if unvendored or uninstalled:
+        if unvendored or uninstalled or dangling:
             return 1
         print(f"{len(installed)} skills installed, all vendored "
               f"({len(linked)} linked)")
@@ -188,6 +200,8 @@ def main():
 
     merge_lock(set(installed))
 
+    for name in dangling:
+        print(f"sync-skills: dangling skill link (left in place): {HOME_SKILLS / name}")
     skill_ids = write_manifest()
     print(f"sync-skills: {len(unvendored)} new skill(s) vendored into {REPO_SKILLS}")
     if removed:
