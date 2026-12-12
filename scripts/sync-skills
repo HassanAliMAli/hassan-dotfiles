@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Vendor agent skills into the repo and regenerate manifest/skill-links.tsv.
+
+Skills live in configs/agents/skills/<id>/ and are linked into ~/.agents/skills
+by bootstrap (link_apply_tree_manifest), so OpenCode, Codex and other agents that
+read ~/.agents/skills all see the same copies.
+
+Two modes:
+
+  --from-home    Copy the live ~/.agents/skills tree into the repo. Use this to
+                 capture skills a new `npx skills add` installed, then commit.
+  --check        Report drift between the repo copies and live skills without
+                 writing anything. Exit 1 when they differ.
+
+Both modes then regenerate the directory manifest. Sources are ordinary
+directories of files, so `skills` updates are done by running `npx skills update`
+and re-running --from-home. Caches (__pycache__) and compiled files are excluded.
+"""
+import argparse
+import filecmp
+import json
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+REPO_SKILLS = ROOT / "configs/agents/skills"
+HOME_SKILLS = Path.home() / ".agents/skills"
+MANIFEST = ROOT / "manifest/skill-links.tsv"
+EXCLUDE_DIRS = {"__pycache__", ".git", "node_modules"}
+EXCLUDE_SUFFIXES = {".pyc", ".pyo"}
+
+
+def iter_files(root):
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root)
+        if any(part in EXCLUDE_DIRS for part in rel.parts):
+            continue
+        if path.suffix in EXCLUDE_SUFFIXES:
+            continue
+        yield rel
+
+
+def ignore(_directory, names):
+    return [n for n in names if n in EXCLUDE_DIRS]
+
+
+def copy_tree(src, dst):
+    shutil.copytree(src, dst, dirs_exist_ok=True, ignore=ignore,
+                    copy_function=shutil.copy2)
+
+
+def compare(repo_dir, home_dir):
+    """Return a list of human-readable differences, empty when identical."""
+    diffs = []
+    repo_files = set(iter_files(repo_dir)) if repo_dir.is_dir() else set()
+    home_files = set(iter_files(home_dir))
+    for rel in sorted(home_files - repo_files):
+        diffs.append(f"only in home: {rel}")
+    for rel in sorted(repo_files - home_files):
+        diffs.append(f"only in repo: {rel}")
+    for rel in sorted(repo_files & home_files):
+        if not filecmp.cmp(repo_dir / rel, home_dir / rel, shallow=False):
+            diffs.append(f"content differs: {rel}")
+    return diffs
+
+
+def merge_lock(vendored):
+    """Write the repo skill lock as live entries plus kept vendored entries.
+
+    The skills CLI records provenance in a lock next to the skills directory, but
+    only for the sources it installed through the registry. Some vendored skills
+    (the claudekit design set, REA) were added by other means, and an install run
+    from another directory writes its lock there instead. So: take the live lock,
+    keep any repo entry that is still vendored (an earlier capture), and drop
+    entries for skills that no longer exist here. Nothing is invented.
+    """
+    live_lock = HOME_SKILLS.parent / ".skill-lock.json"
+    repo_lock = REPO_SKILLS / ".skill-lock.json"
+    merged = {}
+
+    if live_lock.is_file():
+        try:
+            merged.update(json.loads(live_lock.read_text()).get("skills", {}))
+        except (OSError, ValueError):
+            print(f"sync-skills: ignoring unreadable {live_lock}", file=sys.stderr)
+    if repo_lock.is_file():
+        try:
+            for name, entry in json.loads(repo_lock.read_text()).get("skills", {}).items():
+                merged.setdefault(name, entry)
+        except (OSError, ValueError):
+            print(f"sync-skills: ignoring unreadable {repo_lock}", file=sys.stderr)
+
+    kept = {name: entry for name, entry in merged.items() if name in vendored}
+    provenance = json.dumps({"version": 3, "skills": kept}, indent=2, sort_keys=True) + "\n"
+    repo_lock.write_text(provenance)
+    missing = sorted(vendored - set(kept))
+    if missing:
+        print(f"sync-skills: no lock provenance for {len(missing)}: {', '.join(missing)}")
+    return kept
+
+
+def write_manifest():
+    skill_ids = sorted(d.name for d in REPO_SKILLS.iterdir()
+                       if d.is_dir() and (d / "SKILL.md").is_file())
+    lines = [
+        "# skill-links: source<TAB>target. Source is a repo-relative skill DIRECTORY",
+        "# (a folder containing SKILL.md), target is home-relative. Directories are",
+        "# linked by link_apply_tree_manifest, separately from file links in links.tsv.",
+        "# Regenerate after adding skills with: python3 scripts/sync-skills",
+    ]
+    for skill in skill_ids:
+        lines.append(f"configs/agents/skills/{skill}\t~/.agents/skills/{skill}")
+    MANIFEST.write_text("\n".join(lines) + "\n")
+    return skill_ids
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--from-home", action="store_true",
+                       help="copy ~/.agents/skills into the repo")
+    group.add_argument("--check", action="store_true",
+                       help="report drift between repo and live skills")
+    args = parser.parse_args()
+
+    if not HOME_SKILLS.is_dir():
+        print(f"sync-skills: no skills directory at {HOME_SKILLS}", file=sys.stderr)
+        return 1
+
+    home_ids = sorted(d.name for d in HOME_SKILLS.iterdir()
+                      if d.is_dir() and (d / "SKILL.md").is_file())
+    if not home_ids:
+        print(f"sync-skills: no skills found in {HOME_SKILLS}", file=sys.stderr)
+        return 1
+
+    if args.check:
+        drifted = 0
+        repo_ids = {d.name for d in REPO_SKILLS.iterdir() if d.is_dir()} \
+            if REPO_SKILLS.is_dir() else set()
+        for skill in home_ids:
+            diffs = compare(REPO_SKILLS / skill, HOME_SKILLS / skill)
+            if diffs:
+                drifted += 1
+                print(f"{skill}: {len(diffs)} difference(s)")
+                for line in diffs[:10]:
+                    print(f"  {line}")
+        for missing in sorted(repo_ids - set(home_ids)):
+            print(f"{missing}: in repo but not installed in {HOME_SKILLS}")
+        if drifted:
+            print(f"\n{drifted} skill(s) differ; run scripts/sync-skills --from-home to vendor them")
+            return 1
+        print(f"{len(home_ids)} skills match the repo")
+        return 0
+
+    for skill in home_ids:
+        copy_tree(HOME_SKILLS / skill, REPO_SKILLS / skill)
+    # Prune repo skills that are no longer installed upstream, so the manifest
+    # and the repo never advertise a skill the user removed.
+    removed = []
+    for existing in REPO_SKILLS.iterdir():
+        if existing.is_dir() and existing.name not in home_ids:
+            shutil.rmtree(existing)
+            removed.append(existing.name)
+
+    merge_lock(set(home_ids))
+
+    skill_ids = write_manifest()
+    print(f"sync-skills: {len(skill_ids)} skills vendored into {REPO_SKILLS}")
+    if removed:
+        print(f"sync-skills: removed {len(removed)} stale: {', '.join(removed)}")
+    print(f"sync-skills: wrote {MANIFEST.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except OSError as exc:
+        print(f"sync-skills: {exc}", file=sys.stderr)
+        sys.exit(1)

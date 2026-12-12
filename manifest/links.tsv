@@ -45,6 +45,8 @@ configs/agents/mimo/mimocode.json	~/.config/mimocode/mimocode.json
 configs/agents/gemini/settings.json	~/.gemini/settings.json
 scripts/oracle	~/.local/bin/oracle
 
+configs/agents/opencode/AGENTS.md	~/.config/opencode/AGENTS.md
+configs/agents/opencode/cli.json	~/.config/opencode/cli.json
 # >>> generated provider commands (scripts/providers sync) >>>
 configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-claude
 configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-codex

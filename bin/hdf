@@ -47,7 +47,7 @@ while choice="$(whiptail --title 'Hassan dotfiles' --menu 'Choose an action' 26 
   setup 'Run complete setup' status 'Show provider selections' doctor 'Preview bootstrap, without updates' \
   links 'Apply managed file links' packages 'Install or update managed tools' \
   providers 'Choose provider for an agent' addprovider 'Add or update an API provider' \
-  sync 'Regenerate provider commands' apply 'Apply selected providers' \
+  sync 'Regenerate provider commands' skills 'Link agent skills from the repo' apply 'Apply selected providers' \
   defaults 'Return all agents to official login' secrets 'Show key-file presence' \
   services 'Install and start the Claude proxy' oracle 'Control the Oracle VM' official 'Return an agent to official login' quit 'Exit' 3>&1 1>&2 2>&3)"; do
   case "$choice" in
@@ -67,6 +67,7 @@ while choice="$(whiptail --title 'Hassan dotfiles' --menu 'Choose an action' 26 
       if ! python3 "$ROOT/scripts/providers" add; then printf 'Provider was not added; review the messages above.\n'; fi
       read -r -p 'Press Enter to return to the menu... ' _ ;;
     sync) if whiptail --yesno 'Regenerate provider commands and links from the catalog?' 10 78; then show_output python3 "$ROOT/scripts/providers" sync --apply; fi ;;
+    skills) if whiptail --yesno 'Link the tracked agent skills into ~/.agents/skills? Existing targets may be backed up.' 11 78; then show_output bash "$ROOT/bootstrap.sh" --links; fi ;;
     apply) if whiptail --yesno 'Apply saved provider selections to live settings?' 10 70; then show_output bash "$ROOT/bootstrap.sh" --providers; fi ;;
     defaults) if whiptail --yesno 'Return all agents to official login? OpenCode is excluded; reset it separately with default-opencode.' 11 78; then show_output "$ROOT/configs/provider-switch/bin/official-agents" default-all; fi ;;
     secrets) show_output bash -c '. "$1/lib/log.sh"; . "$1/lib/secrets.sh"; DRY_RUN=1; check_secrets "$1/manifest/secrets.tsv"' _ "$ROOT" ;;
