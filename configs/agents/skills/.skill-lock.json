@@ -9,6 +9,26 @@
       "sourceUrl": "https://github.com/cloudflare/skills.git",
       "updatedAt": "2026-11-13T07:48:16.607Z"
     },
+    "awesome-design-md": {
+      "commit": "6d732af371a8960feb6170e80425b2ce6a534b2c",
+      "installedAt": "2026-12-12T12:08:54.145Z",
+      "skillFolderHash": "6d732af371a8960feb6170e80425b2ce6a534b2c",
+      "skillPath": "SKILL.md",
+      "source": "wearescientist/awesome-design-md",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/wearescientist/awesome-design-md.git",
+      "updatedAt": "2026-12-12T12:08:54.145Z"
+    },
+    "banner-design": {
+      "commit": "24355cfcc5296872bd9ebda9fe523f8b92230075",
+      "installedAt": "2026-12-12T12:11:27.546Z",
+      "skillFolderHash": "8bb75e7487b992269a3d6a3dafc4710c1591fd50",
+      "skillPath": ".claude/skills/banner-design/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "updatedAt": "2026-12-12T12:11:27.546Z"
+    },
     "basin": {
       "installedAt": "2026-11-13T07:48:16.611Z",
       "skillFolderHash": "b1c0c08c35da696bb1a32edbd35b4e177f270d5f",
@@ -17,6 +37,16 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/cloudflare/skills.git",
       "updatedAt": "2026-11-13T07:48:16.611Z"
+    },
+    "brand": {
+      "commit": "24355cfcc5296872bd9ebda9fe523f8b92230075",
+      "installedAt": "2026-12-12T12:11:27.554Z",
+      "skillFolderHash": "1c9a1336dadd198f61a1528a03ec8bdffef933b6",
+      "skillPath": ".claude/skills/brand/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "updatedAt": "2026-12-12T12:11:27.554Z"
     },
     "cf-cli": {
       "installedAt": "2026-11-13T07:48:16.613Z",
@@ -72,6 +102,26 @@
       "sourceUrl": "https://github.com/cloudflare/skills.git",
       "updatedAt": "2026-11-13T07:48:16.623Z"
     },
+    "design": {
+      "commit": "24355cfcc5296872bd9ebda9fe523f8b92230075",
+      "installedAt": "2026-12-12T12:11:27.557Z",
+      "skillFolderHash": "76d38665a65d697cf80ee8b3965d8af1f1673c71",
+      "skillPath": ".claude/skills/design/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "updatedAt": "2026-12-12T12:11:27.557Z"
+    },
+    "design-system": {
+      "commit": "24355cfcc5296872bd9ebda9fe523f8b92230075",
+      "installedAt": "2026-12-12T12:11:27.559Z",
+      "skillFolderHash": "7f6a3295fdcd1e76be8f27530c5057224385a88c",
+      "skillPath": ".claude/skills/design-system/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "updatedAt": "2026-12-12T12:11:27.559Z"
+    },
     "durable-objects": {
       "installedAt": "2026-07-22T17:56:54.477Z",
       "skillFolderHash": "d6a4d7ccb05288d44da0cfc27ce13976bdf44df9",
@@ -126,6 +176,16 @@
       "sourceUrl": "https://github.com/thesysdev/skills.git",
       "updatedAt": "2026-12-12T15:31:00.000Z"
     },
+    "reverse-engineer-anything": {
+      "commit": "8baba2f4a47a8c3d7fe1c5c8db1c77981c6eabcb",
+      "installedAt": "2026-12-12T12:13:17.330Z",
+      "skillFolderHash": "bc5200aa3697f38256697599c3218d9eaf2cc230",
+      "skillPath": ".agents/skills/reverse-engineer-anything/SKILL.md",
+      "source": "morluto/rea",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/morluto/rea.git",
+      "updatedAt": "2026-12-12T12:13:17.330Z"
+    },
     "sandbox-migrate-to-next": {
       "installedAt": "2026-11-13T07:48:16.633Z",
       "skillFolderHash": "8e7817b0fb40dbfadcfabd5580d2fafd72cddf74",
@@ -153,6 +213,16 @@
       "sourceUrl": "https://github.com/cloudflare/skills.git",
       "updatedAt": "2026-11-13T07:48:16.637Z"
     },
+    "slides": {
+      "commit": "24355cfcc5296872bd9ebda9fe523f8b92230075",
+      "installedAt": "2026-12-12T12:11:27.561Z",
+      "skillFolderHash": "d08d6ef96f2bd916b8cff258e7a01e5d52f29213",
+      "skillPath": ".claude/skills/slides/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "updatedAt": "2026-12-12T12:11:27.561Z"
+    },
     "turnstile-spin": {
       "installedAt": "2026-07-22T17:56:54.485Z",
       "skillFolderHash": "9f5565017c4cecc4067c0dd60567655e87a30ca6",
@@ -161,6 +231,26 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/cloudflare/skills.git",
       "updatedAt": "2026-11-13T07:48:16.639Z"
+    },
+    "ui-styling": {
+      "commit": "24355cfcc5296872bd9ebda9fe523f8b92230075",
+      "installedAt": "2026-12-12T12:11:27.563Z",
+      "skillFolderHash": "de2baffe03c5d83133e8e4687402a5dad5145dfe",
+      "skillPath": ".claude/skills/ui-styling/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "updatedAt": "2026-12-12T12:11:27.563Z"
+    },
+    "ui-ux-pro-max": {
+      "commit": "24355cfcc5296872bd9ebda9fe523f8b92230075",
+      "installedAt": "2026-12-12T12:11:27.566Z",
+      "skillFolderHash": "c3130a75d2460644b45607112e365e8212553bbc",
+      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "updatedAt": "2026-12-12T12:11:27.566Z"
     },
     "web-perf": {
       "installedAt": "2026-07-22T17:56:54.487Z",

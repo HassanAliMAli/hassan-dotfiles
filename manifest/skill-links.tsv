@@ -3,6 +3,7 @@
 # linked by link_apply_tree_manifest, separately from file links in links.tsv.
 # Regenerate after adding skills with: python3 scripts/sync-skills
 configs/agents/skills/agents-sdk	~/.agents/skills/agents-sdk
+configs/agents/skills/awesome-design-md	~/.agents/skills/awesome-design-md
 configs/agents/skills/banner-design	~/.agents/skills/banner-design
 configs/agents/skills/basin	~/.agents/skills/basin
 configs/agents/skills/brand	~/.agents/skills/brand

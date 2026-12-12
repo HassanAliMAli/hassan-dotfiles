@@ -11,6 +11,7 @@ relicense them.
 | `openui` | [thesysdev/skills](https://github.com/thesysdev/skills) | No license file upstream; installed via the skills CLI. Treated as proprietary reference material — do not redistribute this directory outside a personal setup without checking with the authors. |
 | `banner-design`, `brand`, `design`, `design-system`, `slides`, `ui-styling` | [mrgoonie/claudekit-skills](https://github.com/mrgoonie/claudekit-skills) (`design`, `design-system`, `banner-design`, `ui-styling` declare MIT in their frontmatter; `brand` and `slides` carry `author: claudekit` with no license field) | MIT for the declared ones; confirm with upstream for `brand` and `slides` |
 | `ui-ux-pro-max` | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | MIT |
+| `awesome-design-md` | [wearescientist/awesome-design-md](https://github.com/wearescientist/awesome-design-md) | MIT |
 | `reverse-engineer-anything` | [morluto/rea](https://github.com/morluto/rea) via the `rea-agents` npm package | MIT |
 
 `ui-styling/canvas-fonts/` contains font files and `ui-ux-pro-max/data/` contains

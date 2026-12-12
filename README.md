@@ -13,7 +13,7 @@ A personal, manifest-driven setup for an Ubuntu development machine. It brings t
 | Coding agents | Claude Code, Codex, OpenCode, Qwen Code, Command Code, MiMo Code, Gemini CLI and Antigravity CLI |
 | Provider profiles | Token Harbor, Openference, OpenRouter, HCN Sec and TokenRouter, plus commands to return supported agents to official login |
 | MCP tooling | Context7, Playwright, Chrome DevTools, Serena, Brave Search and GitHub MCP servers |
-| Agent skills | 31 vendored skills (Cloudflare, design and UI, OpenUI, REA) linked into `~/.agents/skills` |
+| Agent skills | 32 vendored skills (Cloudflare, design and UI, OpenUI, REA) linked into `~/.agents/skills` |
 | Interface | `hdf`, an interactive terminal menu for common setup and provider operations |
 | Remote machine | `oracle`, one command to start, stop and restart the Oracle VM's desktop, terminal and ledger |
 
@@ -114,12 +114,13 @@ from a temporary directory keeps that artefact out of your projects. Commit the
 vendored skill, `manifest/skill-links.tsv` and `.skill-lock.json` so a fresh
 machine gets the same skills with no network access.
 
-Currently vendored: Cloudflare (agents SDK, Workers, Durable Objects, Sandbox,
-K2, Basin, Cloudflare One, Email, Turnstile, `cf` CLI, Wrangler), design and UI
-(`design`, `design-system`, `ui-styling`, `ui-ux-pro-max`, `brand`,
-`banner-design`, `slides`), OpenUI, and reverse-engineering (`REA`). Some of these
-skills ship supporting scripts and are large (`ui-styling` and `ui-ux-pro-max` are
-several MB each because they bundle fonts and data).
+Currently vendored (32): Cloudflare (agents SDK, Workers, Durable Objects,
+Sandbox, K2, Basin, Cloudflare One, Email, Turnstile, `cf` CLI, Wrangler), design
+and UI (`design`, `design-system`, `ui-styling`, `ui-ux-pro-max`, `brand`,
+`banner-design`, `slides`, `awesome-design-md`), OpenUI, and
+reverse-engineering (`REA`). Some of these skills ship supporting scripts and are
+large (`ui-styling` and `ui-ux-pro-max` are several MB each because they bundle
+fonts and data; `awesome-design-md` bundles 71 brand `DESIGN.md` files).
 
 Vendored skills are third-party work and keep their upstream licenses; see
 [configs/agents/skills/PROVENANCE.md](configs/agents/skills/PROVENANCE.md) before
