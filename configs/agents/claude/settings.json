@@ -8,18 +8,5 @@
     "defaultMode": "auto"
   },
   "tui": "fullscreen",
-  "theme": "dark",
-  "mcpServers": {
-    "apex-brain": {
-      "type": "stdio",
-      "command": "uv",
-      "args": [
-        "run",
-        "--project",
-        "/home/hassanalimali/Desktop/Second_Brain",
-        "apex-brain",
-        "mcp"
-      ]
-    }
-  }
+  "theme": "dark"
 }
