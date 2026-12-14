@@ -63,3 +63,42 @@
 ## 6. Efficiency
 - Use targeted reads, diffs, symbol search, reusable context, bounded outputs and focused instructions. Parallelize independent authorized work without conflicting edits. Avoid repeated scans, verbose plans, redundant summaries and unnecessary dependencies or code. Minimize tokens and changes, never evidence, safety or completeness.
 
+---
+
+# Shared memory — Second Brain (apex-brain)
+
+Ye machine par ek local second brain hai jo tum sab agents share karte ho:
+`~/Desktop/Second_Brain`. Us mein pichhle sessions, projects aur unke agle
+qadam likhe hain. Network nahi, shell nahi — sab kuch local Markdown hai.
+
+**Kaam shuru karne se pehle** (MCP server `apex-brain`):
+
+1. `brain_rules()` — poora contract, ek dafa.
+2. `brain_context()` — `51 Handoff.md` + latest sessions.
+3. `brain_search("...")` — pehle se ye kaam ho chuka hai? dobara mat karo.
+
+**Kaam khatam karne par** — ye step chhorna mana hai:
+
+```
+brain_session_log(
+  agent="claude" | "codex" | "opencode" | "gemini",   # apna naam
+  project="<project>",
+  summary="2-4 jumle Roman Urdu mein: kya kiya, kya toota",
+  next_step="agla qadam, ek jumla"
+)
+```
+
+Ye `50 Sessions/` mein digest likhta hai aur `51 Handoff.md` khud update karta hai.
+Isi se agla agent (Claude, Codex, OpenCode, Gemini, koi bhi) wahan se shuru karta
+hai jahan tum ne chhora. Summary ke baghair agla agent andhere mein hoga.
+
+**Likhte waqt:**
+
+- `brain_note_write` par mojooda note ke liye `expected_hash` lazmi hai
+  (`brain_read` se milta hai). `managed: false` note kabhi mat chhedo.
+- Key, token, password, `.env` — note mein nahi, commit mein nahi. Server khud
+  scrub karta hai, magar tum bhi mat likho.
+- Link sirf tab jab source mein waqai ho.
+- Jhooti kamyabi ka dawa nahi. Jo verify nahi hua, likho "verify nahi hua".
+
+Runbook: `~/Desktop/Second_Brain/99 System/Runbook.md`.
