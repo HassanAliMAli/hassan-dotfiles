@@ -3,5 +3,17 @@
     "auth": {
       "selectedType": "oauth-personal"
     }
+  },
+  "mcpServers": {
+    "apex-brain": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--project",
+        "/home/hassanalimali/Desktop/Second_Brain",
+        "apex-brain",
+        "mcp"
+      ]
+    }
   }
 }
