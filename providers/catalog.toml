@@ -51,3 +51,13 @@ key_file = "milionseek.key"
 env_key = "MILIONSEEK_API_KEY"
 model = "deepseek-v4.1-flash-free"
 context = 198000
+
+[providers.orcarouter]
+name = "OrcaRouter"
+anthropic_base_url = "https://api.orcarouter.ai"
+openai_base_url = "https://api.orcarouter.ai/v1"
+key_file = "orcarouter.key"
+env_key = "ORCAROUTER_API_KEY"
+model = "deepseek/deepseek-v4.1-flash-1214-free"
+claude_model = "z-ai/glm-5.3-flash-free"
+context = 1048576

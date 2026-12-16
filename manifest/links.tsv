@@ -47,6 +47,7 @@ scripts/oracle	~/.local/bin/oracle
 
 configs/agents/opencode/AGENTS.md	~/.config/opencode/AGENTS.md
 configs/agents/opencode/cli.json	~/.config/opencode/cli.json
+
 # >>> generated provider commands (scripts/providers sync) >>>
 configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-claude
 configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-codex
@@ -83,6 +84,12 @@ configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-opencode
 configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-qwen
 configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-commandcode
 configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-mimo
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-claude
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-codex
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-opencode
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-qwen
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-commandcode
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-mimo
 configs/provider-switch/bin/official-agents	~/.local/bin/default-claude
 configs/provider-switch/bin/official-agents	~/.local/bin/default-codex
 configs/provider-switch/bin/official-agents	~/.local/bin/default-opencode

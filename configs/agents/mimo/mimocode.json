@@ -109,6 +109,23 @@
           }
         }
       }
+    },
+    "orcarouter": {
+      "name": "OrcaRouter",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://api.orcarouter.ai/v1",
+        "apiKey": "{file:~/.config/secrets/orcarouter.key}"
+      },
+      "models": {
+        "deepseek/deepseek-v4.1-flash-1214-free": {
+          "name": "deepseek/deepseek-v4.1-flash-1214-free",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
+          }
+        }
+      }
     }
   }
 }

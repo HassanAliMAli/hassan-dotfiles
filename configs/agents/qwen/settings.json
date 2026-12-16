@@ -42,6 +42,12 @@
         "name": "100MilionSeek",
         "envKey": "MILIONSEEK_API_KEY",
         "baseUrl": "https://100milionseek.top/v1"
+      },
+      {
+        "id": "deepseek/deepseek-v4.1-flash-1214-free",
+        "name": "OrcaRouter",
+        "envKey": "ORCAROUTER_API_KEY",
+        "baseUrl": "https://api.orcarouter.ai/v1"
       }
     ]
   },
