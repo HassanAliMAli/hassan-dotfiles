@@ -11,7 +11,7 @@ A personal, manifest-driven setup for an Ubuntu development machine. It brings t
 | Terminal and shell | WezTerm, Nushell, Bash, Zsh, Starship and Zoxide |
 | Development tools | Git, ripgrep, fd-find, bat, eza, Node.js, Python, GitHub CLI, pnpm, Wrangler and uv |
 | Coding agents | Claude Code, Codex, OpenCode, Qwen Code, Command Code, MiMo Code, Gemini CLI and Antigravity CLI |
-| Provider profiles | Token Harbor, Openference, OpenRouter, HCN Sec and TokenRouter, plus commands to return supported agents to official login |
+| Provider profiles | Token Harbor, Openference, OpenRouter, HCN Sec, TokenRouter, 100MilionSeek and OrcaRouter, plus commands to return supported agents to official login |
 | MCP tooling | Context7, Playwright, Chrome DevTools, Serena, Brave Search and GitHub MCP servers |
 | Agent skills | 32 vendored skills (Cloudflare, design and UI, OpenUI, REA) linked into `~/.agents/skills` |
 | Interface | `hdf`, an interactive terminal menu for common setup and provider operations |
@@ -76,7 +76,7 @@ chmod 600 ~/.config/secrets/openrouter.key
 $EDITOR ~/.config/secrets/openrouter.key
 ```
 
-Use `openference.key`, `tokenharbor.key`, `codecraf.key` (HCN Sec), and `tokenrouter.key` for the other providers. Put the key in its file; do not commit it or paste it into commands or logs. See [manifest/secrets.tsv](manifest/secrets.tsv) for other expected keys. Provider pricing, model availability and account eligibility can change. Openference may require an eligible plan or credit balance even for a model labelled free.
+Use `openference.key`, `tokenharbor.key`, `codecraf.key` (HCN Sec), `tokenrouter.key`, `milionseek.key` and `orcarouter.key` for the other providers. Put the key in its file; do not commit it or paste it into commands or logs. See [manifest/secrets.tsv](manifest/secrets.tsv) for other expected keys. Provider pricing, model availability and account eligibility can change. Openference may require an eligible plan or credit balance even for a model labelled free.
 
 ## Agent skills
 
@@ -200,7 +200,7 @@ of-opencode   # Openference
 
 Run `/models` in OpenCode to choose a model; use `/connect` to add a provider when needed. The launch-specific wrappers are distinct from the persistent `openference-opencode` and `openrouter-opencode` switch commands.
 
-The tracked defaults currently name `DeepSeek-V4.1-Flash-1017-Free` for Openference, `recursive/flint-v1.1:free` for OpenRouter, `deepseek-v4.1-flash:free` for Token Harbor, `DeepSeek-V4.1-Flash` for HCN Sec and `deepseek/deepseek-v4.1-flash-1017-free` for TokenRouter. Confirm the model and account access with the provider before use. Provider settings and agent compatibility have **not** been verified by a successful live inference request.
+The tracked defaults currently name `DeepSeek-V4.1-Flash-1017-Free` for Openference, `recursive/flint-v1.1:free` for OpenRouter, `deepseek-v4.1-flash:free` for Token Harbor, `DeepSeek-V4.1-Flash` for HCN Sec and `deepseek/deepseek-v4.1-flash-1017-free` for TokenRouter. OrcaRouter uses `deepseek/deepseek-v4.1-flash-1214-free` for OpenAI-protocol agents and `z-ai/glm-5.3-flash-free` for Claude Code, both Anthropic-protocol models; its free tier returned `429 free_rate_limited` (`err_free_access_denied`) for the checked account until it links an established GitHub account or adds credits, and the paid models returned `402 insufficient_user_quota`. Confirm the model and account access with the provider before use. Provider settings and agent compatibility have **not** been verified by a successful live inference request.
 
 ### Provider catalog and saved selections
 
