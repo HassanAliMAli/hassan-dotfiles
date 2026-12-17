@@ -13,7 +13,6 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "lib"))
 from provider_catalog import (  # noqa: E402
-    OFFICIAL_AGENTS,
     PROVIDER_AGENTS,
     ProviderError,
     atomic_write,
@@ -59,16 +58,13 @@ def load():
     return providers, agents
 
 
-def owned_command(name, providers):
-    if name in desired_commands(providers):
-        return True
-    suffix = name[len("default-"):]
-    return name.startswith("default-") and suffix in set(OFFICIAL_AGENTS) | {"all"}
-
-
 def rebuild_manifest(text, providers):
     """Return (new_text, added, removed) with the generated block replaced."""
     kept, removed, existing = [], [], set(text.splitlines())
+    # Only rows this function would regenerate may be dropped. `desired_commands`
+    # also lists the hand-written legacy commands so that `prune_links` keeps
+    # their live symlinks; using it here would delete them from the manifest.
+    generated = {target.rsplit("/", 1)[-1] for _, target in link_rows(providers)}
     inside = False
     for line in text.splitlines():
         stripped = line.strip()
@@ -84,7 +80,7 @@ def rebuild_manifest(text, providers):
         source = fields[0] if len(fields) > 1 else ""
         target = fields[1] if len(fields) > 1 else ""
         name = target.rsplit("/", 1)[-1]
-        if target and (owned_command(name, providers) or (
+        if target and (name in generated or (
             source in SWITCHER_SOURCES and name not in LEGACY_COMMANDS
         )):
             removed.append(line)
