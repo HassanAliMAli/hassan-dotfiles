@@ -153,7 +153,9 @@ step. `--dry-run` and `--no-linger` are available on the installer.
    - Inference provider: `Gateway`
    - Credential kind: `Helper script`
    - Gateway base URL: `http://127.0.0.1:8787` (no `/v1`)
-   - Helper script: `~/.config/litellm/key-helper.sh` (the installer sets this)
+   - Helper script: the absolute path printed by the installer, normally
+     `/home/<you>/.config/litellm/key-helper.sh` (do not type `~/...`; Desktop
+     stores the string verbatim and does not expand `~`)
    - Gateway auth scheme: `Bearer`
 5. Under Models, add `claude-sonnet-5` with the label
    `DeepSeek V4.1 Flash (Free)`.

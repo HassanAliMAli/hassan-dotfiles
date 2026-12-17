@@ -318,12 +318,19 @@ def add_provider(args):
     catalog_new = render_catalog(providers, CATALOG)
 
     secrets_old = SECRETS.read_text() if SECRETS.exists() else ""
-    key_entry = "~/.config/secrets/" + normalized["key_file"]
+    entries = [("~/.config/secrets/" + normalized["key_file"], normalized["name"] + " API key")]
+    if "claude_key_file" in normalized:
+        entries.append((
+            "~/.config/secrets/" + normalized["claude_key_file"],
+            normalized["name"] + " Claude key (local proxy key)",
+        ))
     secrets_new = secrets_old
-    if not any(line.split("\t", 1)[0] == key_entry for line in secrets_old.splitlines()):
+    for entry, label in entries:
+        if any(line.split("\t", 1)[0] == entry for line in secrets_new.splitlines()):
+            continue
         if secrets_new and not secrets_new.endswith("\n"):
             secrets_new += "\n"
-        secrets_new += f"{key_entry}\t{normalized['name']} API key\n"
+        secrets_new += f"{entry}\t{label}\n"
 
     if args.dry_run:
         _diff(catalog_old, catalog_new, CATALOG)
@@ -436,6 +443,10 @@ def main():
         target = Path.home() / PATHS[agent]
         if not key.is_file() or not os.access(key, os.R_OK) or not key.read_text().strip():
             raise ValueError(f"Missing or empty key: {key}")
+        if agent == "claude" and providers[provider].get("claude_key_file"):
+            claude_key = Path.home() / ".config/secrets" / providers[provider]["claude_key_file"]
+            if not claude_key.is_file() or not os.access(claude_key, os.R_OK) or not claude_key.read_text().strip():
+                raise ValueError(f"Missing or empty key: {claude_key}")
         if not target.is_file():
             raise ValueError(f"Settings not found: {target}")
     if not selected:

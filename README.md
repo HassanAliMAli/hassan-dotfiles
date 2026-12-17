@@ -447,7 +447,13 @@ bash bootstrap.sh --services
 
 The installer generates the key if needed, removes the retired `tokenharbor-claude-proxy.service` and its files, points Claude Desktop's `inferenceCredentialHelper` at `~/.config/litellm/key-helper.sh` (backing the 3P config up first, and changing no other field), enables and restarts the unit, tries `loginctl enable-linger` so it starts at boot without a login, then waits for `/health/liveliness` and makes one authenticated model call. If linger is refused by polkit, the service still starts after login; the installer prints a warning instead of failing. A full `bash bootstrap.sh` runs the same step. `--dry-run` and `--no-linger` are available.
 
-Claude Code reaches it through the `milionseek-claude` command, which writes `apiKeyHelper` and `ANTHROPIC_BASE_URL` into `~/.claude/settings.json`. Check the proxy with:
+Claude Code reaches it through the `milionseek-claude` command, which writes `apiKeyHelper` and `ANTHROPIC_BASE_URL` into `~/.claude/settings.json`. Run it once on a new machine, after `bootstrap.sh --services`:
+
+```bash
+milionseek-claude      # then start a new claude session
+```
+
+That command needs `litellm.key`, which the installer generates, so run it after the installer, not before. Check the proxy with:
 
 ```bash
 systemctl --user status litellm-proxy.service
@@ -455,7 +461,7 @@ journalctl --user -u litellm-proxy.service -f
 curl -s http://127.0.0.1:8787/health/liveliness
 ```
 
-LiteLLM starts in roughly 13–20 seconds. Desktop's third-party inference settings and official account login are managed separately. See the [Token Harbor notes](configs/tokenharbor/README.md) for the Desktop profile details; those notes include historical machine-specific state, so verify it against your installation.
+LiteLLM starts in roughly 13–20 seconds. The launcher reads both upstream key files at start and exits with the file name if either is missing or empty, so with one provider's key absent nothing answers on the port; add the missing key and rerun `bootstrap.sh --services`. Desktop's third-party inference settings and official account login are managed separately. See the [Token Harbor notes](configs/tokenharbor/README.md) for the Desktop profile details; those notes include historical machine-specific state, so verify it against your installation.
 
 ## Repository layout
 

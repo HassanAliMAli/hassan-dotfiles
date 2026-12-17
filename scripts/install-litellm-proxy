@@ -14,6 +14,8 @@ SECRETS_DIR="$HOME/.config/secrets"
 KEY_FILE="$SECRETS_DIR/litellm.key"
 HELPER="$HOME/.config/litellm/key-helper.sh"
 PORT="${LITELLM_PORT:-8787}"
+# Tests need a short probe window; the real default allows LiteLLM's ~20 s start.
+HEALTH_TIMEOUT="${LITELLM_HEALTH_TIMEOUT:-60}"
 DRY_RUN=0
 NO_LINGER=0
 
@@ -34,6 +36,11 @@ EOF
 fail() {
   printf 'install-litellm-proxy: %s\n' "$1" >&2
   printf 'Inspect: journalctl --user -u litellm-proxy -n 40\n' >&2
+  # The Desktop helper is repointed before the service is proven, because the
+  # retired proxy it used to read is already gone by then. Say where the old
+  # value is kept so a failed install is recoverable.
+  printf 'If Claude Desktop was repointed, its previous config is at %s/*.bak.*\n' \
+    "$HOME/.config/Claude-3p/configLibrary" >&2
   exit 1
 }
 
@@ -60,10 +67,27 @@ if ! systemctl --user show-environment >/dev/null 2>&1; then
   exit 1
 fi
 
-if [ ! -f "$UNIT_PATH" ]; then
-  printf 'install-litellm-proxy: unit not found: %s\n' "$UNIT_PATH" >&2
-  printf 'Run bootstrap.sh --links first.\n' >&2
-  exit 1
+# --- 0. The link step must have run ------------------------------------------
+# `--services` alone does not run `step_links`, so nothing would start: the unit
+# is missing, and even with the unit the launcher, config and helper it points
+# at are missing too. A dry run only reports, because a fresh machine must be
+# able to preview the whole bootstrap (`hdf doctor` is exactly that).
+missing=""
+for need in "$UNIT_PATH" "$HOME/.config/litellm/run-proxy.sh" \
+            "$HOME/.config/litellm/config.yaml" "$HELPER"; do
+  if [ ! -e "$need" ]; then
+    missing="$missing $need"
+  fi
+done
+if [ -n "$missing" ]; then
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '[warn] not linked yet:%s\n' "$missing" >&2
+    printf '[warn] a real run needs: bootstrap.sh --links\n' >&2
+  else
+    printf 'install-litellm-proxy: missing after the link step:%s\n' "$missing" >&2
+    printf 'Run bootstrap.sh --links first.\n' >&2
+    exit 1
+  fi
 fi
 
 # --- 1. The local master key --------------------------------------------------
@@ -74,7 +98,7 @@ if [ -s "$KEY_FILE" ]; then
 elif [ "$DRY_RUN" = 1 ]; then
   printf '+ generate %s (openssl rand -hex 32, mode 600)\n' "$KEY_FILE"
 else
-  mkdir -p "$SECRETS_DIR"
+  mkdir -p -m 700 "$SECRETS_DIR"
   tmp="$(mktemp "$SECRETS_DIR/.litellm.key.XXXXXX")"
   trap 'rm -f "$tmp"' EXIT
   openssl rand -hex 32 > "$tmp"
@@ -96,6 +120,8 @@ for stale in "$OLD_UNIT_PATH" "$OLD_SCRIPT"; do
     run rm -f "$stale"
   fi
 done
+# A unit that crashed before being retired stays in `failed` until reset.
+run systemctl --user reset-failed "$OLD_UNIT" 2>/dev/null || true
 
 # --- 3. Claude Desktop credential helper -------------------------------------
 # The 3P config is app-managed: back it up, write atomically, touch one field.
@@ -116,6 +142,7 @@ helper = os.environ["LITELLM_HELPER"]
 library = Path.home() / ".config/Claude-3p/configLibrary"
 stamp = time.strftime("%Y%m%d-%H%M%S")
 changed = 0
+already = 0
 for path in sorted(library.glob("*.json")):
     try:
         original = path.read_text()
@@ -126,6 +153,7 @@ for path in sorted(library.glob("*.json")):
     if not isinstance(data, dict) or "inferenceCredentialHelper" not in data:
         continue
     if data["inferenceCredentialHelper"] == helper:
+        already += 1
         continue
     data["inferenceCredentialHelper"] = helper
     backup = path.with_name(f"{path.name}.bak.{stamp}")
@@ -146,16 +174,29 @@ for path in sorted(library.glob("*.json")):
     print(f"[ ok ] Claude Desktop helper -> {helper}")
     print(f"       backup: {backup}")
     changed += 1
-if not changed:
+if not changed and already:
     print("[ ok ] Claude Desktop helper already correct")
+elif not changed:
+    # Desktop may live elsewhere, or its 3P profile may not carry the field.
+    print(
+        f"[warn] no Claude Desktop config under {library} sets "
+        f"inferenceCredentialHelper; set it to {helper} by hand",
+        file=sys.stderr,
+    )
 PY
   fi
 fi
 
 # --- 4. Enable and start ------------------------------------------------------
+# `reset-failed` first: a previous crash loop (a missing upstream key is the
+# usual cause) leaves the unit in `failed` and counts against StartLimitBurst,
+# so a run that follows an immediate fix would be refused before it starts.
 run systemctl --user daemon-reload
+run systemctl --user reset-failed "$UNIT" || true
 run systemctl --user enable "$UNIT"
-run systemctl --user restart "$UNIT"
+if ! run systemctl --user restart "$UNIT"; then
+  fail "systemd refused to restart $UNIT"
+fi
 
 if [ "$NO_LINGER" = 0 ]; then
   if [ "$DRY_RUN" = 1 ]; then
@@ -179,7 +220,11 @@ fi
 # --- 5. Liveness, then one authenticated request ------------------------------
 # /health/liveliness is unauthenticated in LiteLLM 1.112.1, so it proves the
 # socket is up without spending the master key. The model call proves routing.
-LITELLM_PORT="$PORT" LITELLM_KEY_FILE="$KEY_FILE" python3 - <<'PY' || fail "the proxy did not answer on 127.0.0.1:${PORT}"
+# Both are checked only after systemd says *this* unit is active: another
+# process (a hand-started litellm, a stale unit) can own the port while the unit
+# crash-loops, and a bare socket probe would call that a success.
+LITELLM_PORT="$PORT" LITELLM_KEY_FILE="$KEY_FILE" \
+LITELLM_HEALTH_TIMEOUT="$HEALTH_TIMEOUT" python3 - <<'PY' || fail "the proxy did not answer on 127.0.0.1:${PORT}"
 import json
 import os
 import subprocess
@@ -189,22 +234,41 @@ import urllib.error
 import urllib.request
 
 port = os.environ["LITELLM_PORT"]
+timeout_s = float(os.environ["LITELLM_HEALTH_TIMEOUT"])
 key = open(os.environ["LITELLM_KEY_FILE"]).read().strip()
 base = f"http://127.0.0.1:{port}"
+# A loopback check must never go through an http_proxy; with one set and no
+# no_proxy for 127.0.0.1, urlopen would talk to the proxy instead.
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def state():
+def unit_property(name):
     out = subprocess.run(
-        ["systemctl", "--user", "is-active", "litellm-proxy.service"],
+        ["systemctl", "--user", "show", "-p", name, "--value", "litellm-proxy.service"],
         capture_output=True, text=True, check=False,
     )
     return out.stdout.strip() or "unknown"
 
 
+def socket_owner():
+    """PID listening on the port, or None when ss is unavailable/empty."""
+    try:
+        out = subprocess.run(
+            ["ss", "-H", "-lntp", f"sport = :{port}"],
+            capture_output=True, text=True, check=False,
+        )
+    except OSError:
+        return None
+    for token in out.stdout.replace(",", " ").split():
+        if token.startswith("pid="):
+            return token[len("pid="):]
+    return None
+
+
 def status(path, headers=None, body=None, timeout=5):
     req = urllib.request.Request(base + path, data=body, headers=headers or {})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with opener.open(req, timeout=timeout) as response:
             return response.status
     except urllib.error.HTTPError as exc:
         return exc.code
@@ -212,17 +276,31 @@ def status(path, headers=None, body=None, timeout=5):
         return None
 
 
-deadline = time.time() + 60
+deadline = time.time() + timeout_s
 while time.time() < deadline:
-    current = state()
-    if current == "failed":
+    state = unit_property("ActiveState")
+    if state == "failed":
         print("litellm-proxy.service failed to start", file=sys.stderr)
         raise SystemExit(1)
-    if status("/health/liveliness") == 200:
+    if state == "active" and status("/health/liveliness") == 200:
         break
     time.sleep(1)
 else:
-    print(f"no liveliness answer from {base} within 60s (unit: {state()})", file=sys.stderr)
+    print(
+        f"no liveliness answer from {base} within {timeout_s:g}s "
+        f"(unit: {unit_property('ActiveState')})",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+main_pid = unit_property("MainPID")
+owner = socket_owner()
+if owner is not None and main_pid not in ("", "0") and owner != main_pid:
+    print(
+        f"port {port} is owned by pid {owner}, not by litellm-proxy.service "
+        f"(pid {main_pid})",
+        file=sys.stderr,
+    )
     raise SystemExit(1)
 
 body = json.dumps({
