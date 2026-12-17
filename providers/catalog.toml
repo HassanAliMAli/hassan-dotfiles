@@ -46,8 +46,11 @@ context = 1048576
 
 [providers.milionseek]
 name = "100MilionSeek"
+anthropic_base_url = "http://127.0.0.1:8787"
 openai_base_url = "https://100milionseek.top/v1"
 key_file = "milionseek.key"
 env_key = "MILIONSEEK_API_KEY"
 model = "deepseek-v4.1-flash-free"
+claude_model = "claude-100milionseek"
+claude_key_file = "litellm.key"
 context = 198000

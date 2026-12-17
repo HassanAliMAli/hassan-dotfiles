@@ -181,7 +181,7 @@ def attach_agents(agents, dry_run):
 
 def list_tsv(providers):
     columns = ("id", "name", "anthropic_base_url", "openai_base_url", "key_file",
-               "env_key", "model", "claude_model", "context")
+               "env_key", "model", "claude_model", "claude_key_file", "context")
     for provider_id, spec in providers.items():
         values = [provider_id] + [str(spec.get(column, "")) for column in columns[1:]]
         print("\t".join(values))
@@ -304,6 +304,11 @@ def add_provider(args):
         claude_model = base.get("claude_model")
     if claude_model is not None:
         fields["claude_model"] = claude_model
+    claude_key_file = args.claude_key_file
+    if claude_key_file is None and update:
+        claude_key_file = base.get("claude_key_file")
+    if claude_key_file is not None:
+        fields["claude_key_file"] = claude_key_file
 
     normalized = validate_provider(provider_id, fields)
     for other_id, other in providers.items():
@@ -378,6 +383,7 @@ def main():
     add.add_argument("--env-key")
     add.add_argument("--model")
     add.add_argument("--claude-model")
+    add.add_argument("--claude-key-file")
     add.add_argument("--context", type=int)
     add.add_argument("--dry-run", action="store_true")
     add.add_argument("--yes", action="store_true")
