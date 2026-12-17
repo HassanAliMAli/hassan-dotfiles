@@ -26,8 +26,8 @@ Do not run `install` again after adding the key; it truncates the file.
 
 The key is only referenced via `TOKENHARBOR_API_KEY`, `apiKeyHelper`, Codex
 `auth.command`, Command Code `!command`, `{file:...}` placeholders, and the
-Claude Desktop alias proxy; the key itself is never written into an agent
-config. The `th-*` wrappers read the key file directly, so you can also skip
+LiteLLM proxy (see the repo README); the key itself is never written into an
+agent config. The `th-*` wrappers read the key file directly, so you can also skip
 loading it into the shell.
 
 ## 2. Load the environment (optional)
@@ -118,32 +118,33 @@ th-commandcode -p "Reply with OK" --model tokenharbor/deepseek-v4.1-flash:free
 mimo run "Reply with OK"
 ```
 
-## 5. Claude Desktop (3P mode + local alias proxy)
+## 5. Claude Desktop (3P mode + local LiteLLM proxy)
 
 Claude Desktop's third-party (3P) mode validates `inferenceModels` and drops any
 model ID that does not look like an Anthropic model, so
-`deepseek-v4.1-flash:free` cannot be selected directly. A small loopback proxy
-maps the Anthropic-looking alias `claude-sonnet-5` to the free Token Harbor
-model.
+`deepseek-v4.1-flash:free` cannot be selected directly. The loopback LiteLLM
+proxy (see the [repo README](../../README.md#litellm-proxy)) maps the
+Anthropic-looking alias `claude-sonnet-5` to the free Token Harbor model.
 
-The proxy is installed as the user service
-`tokenharbor-claude-proxy.service` and listens on `127.0.0.1:8787`. It reads the
-key from `~/.config/secrets/tokenharbor.key`, accepts only requests carrying
-that key, and never stores the key in the desktop config.
+The proxy is installed as the user service `litellm-proxy.service` and listens
+on `127.0.0.1:8787`. It reads the upstream key from
+`~/.config/secrets/tokenharbor.key`, plus its own local master key
+`~/.config/secrets/litellm.key`, and never stores either key in the desktop
+config.
 
 From the repository, install and start it without manual `systemctl` commands:
 
 ```sh
 bash bootstrap.sh --services
 # or directly:
-scripts/install-claude-proxy
+scripts/install-litellm-proxy
 ```
 
-The installer enables and restarts the unit, tries `loginctl enable-linger` so
-it starts at boot without a login, and checks `/health`. If linger is refused
-by polkit, it prints a warning and the service starts after login instead. A
-full `bash bootstrap.sh` runs the same step. `--dry-run` and `--no-linger` are
-available on the installer.
+The installer generates the local key if needed, enables and restarts the unit,
+tries `loginctl enable-linger` so it starts at boot without a login, and checks
+`/health/liveliness`. If linger is refused by polkit, it prints a warning and
+the service starts after login instead. A full `bash bootstrap.sh` runs the same
+step. `--dry-run` and `--no-linger` are available on the installer.
 
 1. Run `claude-desktop` and do not sign in.
 2. Open `Help -> Troubleshooting -> Enable Developer Mode`.
@@ -152,20 +153,22 @@ available on the installer.
    - Inference provider: `Gateway`
    - Credential kind: `Helper script`
    - Gateway base URL: `http://127.0.0.1:8787` (no `/v1`)
-   - Helper script: `tokenharbor-key-helper`
+   - Helper script: `~/.config/litellm/key-helper.sh` (the installer sets this)
    - Gateway auth scheme: `Bearer`
 5. Under Models, add `claude-sonnet-5` with the label
    `DeepSeek V4.1 Flash (Free)`.
 6. Click `Apply Changes`, then `Save & Restart`.
 
 The applied configuration is also stored in
-`~/.config/Claude-3p/configLibrary/9af56418-ecb9-409d-8bad-5bf996f23118.json`.
+`~/.config/Claude-3p/configLibrary/9af56418-ecb9-409d-8bad-5bf996f23118.json`;
+the installer points its `inferenceCredentialHelper` at
+`~/.config/litellm/key-helper.sh`, backing the file up first.
 Check the proxy with:
 
 ```sh
 bash bootstrap.sh --services
-systemctl --user status tokenharbor-claude-proxy.service
-journalctl --user -u tokenharbor-claude-proxy.service -f
+systemctl --user status litellm-proxy.service
+journalctl --user -u litellm-proxy.service -f
 ```
 
 To use a paid Claude model directly instead, point the gateway base URL back at
@@ -196,10 +199,10 @@ want another agent on Token Harbor.
 9. Optionally remove Claude Desktop: `sudo apt remove claude-desktop`, then
    remove `/etc/apt/sources.list.d/claude-desktop.list` and
    `/usr/share/keyrings/claude-desktop-archive-keyring.asc`.
-10. Disable and remove the Claude Desktop alias proxy:
-    `systemctl --user disable --now tokenharbor-claude-proxy.service`, then
-    remove `~/.config/systemd/user/tokenharbor-claude-proxy.service` and
-    `~/.config/tokenharbor/claude-proxy.py`.
+10. Disable and remove the LiteLLM proxy:
+    `systemctl --user disable --now litellm-proxy.service`, then remove
+    `~/.config/systemd/user/litellm-proxy.service`, `~/.config/litellm/` and
+    `~/.config/secrets/litellm.key`.
 
 The normal configs changed for Token Harbor are `~/.claude/settings.json`,
 `~/.codex/config.toml`, `~/.qwen/settings.json`,

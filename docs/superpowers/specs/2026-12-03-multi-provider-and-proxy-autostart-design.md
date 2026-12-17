@@ -1,7 +1,9 @@
 # Multi-provider setup and Claude proxy autostart — Design
 
 Date: 2026-12-03 (updated 2026-12-05)
-Status: Implemented (2026-12-05)
+Status: Implemented (2026-12-05); Claude proxy superseded 2026-12-17
+
+> **Status: superseded** by `docs/superpowers/specs/2026-12-17-litellm-proxy-for-claude-design.md` for the Claude proxy; the rest of this document is historical.
 
 ## Intent
 

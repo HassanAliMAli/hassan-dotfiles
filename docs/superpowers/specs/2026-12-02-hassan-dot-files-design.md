@@ -1,7 +1,9 @@
 # hassan-dot-files — Design
 
 Date: 2026-12-02
-Status: Draft (pending human approval)
+Status: Draft (pending human approval); Claude proxy superseded 2026-12-17
+
+> **Status: superseded** by `docs/superpowers/specs/2026-12-17-litellm-proxy-for-claude-design.md` for the Claude proxy; the rest of this document is historical.
 
 ## Intent
 

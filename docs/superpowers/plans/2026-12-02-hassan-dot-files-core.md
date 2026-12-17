@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status: superseded** by `docs/superpowers/specs/2026-12-17-litellm-proxy-for-claude-design.md` for the Claude proxy; the rest of this document is historical.
+
 **Goal:** Build the core of `hassan-dot-files`: a declarative manifest, a symlink engine, a package engine, a secrets check, a provider renderer, and an idempotent `bootstrap.sh`, with the current machine migrated onto it.
 
 **Architecture:** A POSIX/bash project driven by two TSV manifests (`links.tsv`, `packages.tsv`). `bootstrap.sh` derives the repo root from its own location, then runs packages → secrets → links → (optional) providers. Symlinks are per-file and relative. Provider rendering is a Python 3 stdlib script that edits the tracked config files in place. No secrets are stored.
