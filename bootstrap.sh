@@ -49,7 +49,7 @@ Options:
   --packages       Run only the packages step
   --links          Run only the links step
   --providers      Run only the providers step
-  --services       Run only the Claude Desktop proxy service step
+  --services       Run only the LiteLLM proxy user-service step
   --oracle         Write the Oracle VM config and check reachability
   --all            Run everything except providers (default)
   -h, --help       Show this help and exit
@@ -205,7 +205,7 @@ step_providers() {
 }
 
 step_services() {
-  local script="$REPO_ROOT/scripts/install-claude-proxy"
+  local script="$REPO_ROOT/scripts/install-litellm-proxy"
   if [ ! -x "$script" ]; then
     log_err "missing executable: $script"
     return 1
