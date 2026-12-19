@@ -39,4 +39,4 @@ serena	test -x "$HOME/.local/share/apex-ai/bin/serena"	bash "$REPO_ROOT/scripts/
 brave-search-mcp-server	command -v brave-search-mcp-server	npm install -g @brave/brave-search-mcp-server@latest	npm install -g @brave/brave-search-mcp-server@latest	npm-global	-
 github-mcp-server	command -v github-mcp-server || test -x "$HOME/.local/bin/github-mcp-server"	bash "$REPO_ROOT/scripts/install-github-mcp"	-	custom	-
 pipx	command -v pipx	sudo apt-get install -y pipx	-	apt	-
-litellm	test -x "$HOME/.local/bin/litellm"	pipx install --force litellm	pipx install --force litellm	custom	pipx runpip litellm list --outdated 2>/dev/null | grep -q '^litellm '
+litellm	test -x "$HOME/.local/bin/litellm"	pipx install --force 'litellm[proxy]'	pipx install --force 'litellm[proxy]'	custom	pipx runpip litellm list --outdated 2>/dev/null | grep -q '^litellm ' || ! pipx runpip litellm show meteorjson >/dev/null 2>&1
