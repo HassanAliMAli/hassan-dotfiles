@@ -157,6 +157,13 @@ here) point at that one path.
 | `playbook.md` | Pre-launch checks, auth audit, design and legal gates |
 | `prompts.md` | Copy-paste prompts for dashboards, motion, video, docs and business |
 | `MCP-MISSING.md` | Key-gated and CLI-only tooling, with exact commands |
+| `rules.md` | Best-practices master: design, code, security, legal, video, SEO |
+| `prompts-pack.md` | 76 master prompts in 13 sections (dashboards, video, docs, SEO, business) |
+| `global-rules.md` | Universal one-liners in priority order (P0-P3) for Android, Windows, Linux, web, backend, CLI and trading |
+
+Five slash commands live in `configs/agents/claude/commands/` and are linked to
+`~/.claude/commands/`: `/anti-slop`, `/prelaunch`, `/dashboard`, `/seo-article`
+and `/docs`. They point back at `rules.md` and `prompts-pack.md`.
 
 ### What a fresh machine gets
 
@@ -191,6 +198,12 @@ The shared memory checkout is external too: `apex-brain` runs through the
 (override with `APEX_BRAIN_PROJECT`); that repository is private, so clone it
 before relying on the shared memory. Without it the other agents still work and
 that one server reports a clear error instead of starting.
+
+Not installed by default, because they are not in `manifest/packages.tsv`: the
+media and document tools that the knowledge files mention (`ffmpeg`, `yt-dlp`,
+`whisper`, `pandoc`, `imagemagick`, `vale`, `docker`, `ollama`, `blender`) and
+the Python libraries used by research scripts. Add a row to `packages.tsv` when
+a machine needs one, then run `bash bootstrap.sh --packages`.
 
 `bootstrap.sh` with no flags runs the providers step too: it regenerates the
 provider commands, writes `~/.config/hdf/providers.map` (key paths, never key
