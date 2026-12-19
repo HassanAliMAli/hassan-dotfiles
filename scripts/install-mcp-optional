@@ -33,6 +33,37 @@ command -v claude >/dev/null 2>&1 || { printf 'install-mcp-optional: claude CLI 
 
 added=0 skipped=0 missing=0 failed=0
 
+# _spec_state NAME WRAPPER -> missing | match | drift
+#
+# Compares the live user-scope registration in ~/.claude.json with the spec this
+# manifest would create. A server registered by an older run keeps its old
+# wrapper forever otherwise: `claude mcp get` succeeds, so the row is skipped,
+# and a fixed key path or extra arg never reaches the live config.
+_spec_state() {
+  python3 -I -c 'import json, os, sys
+name, wrapper = sys.argv[1], sys.argv[2]
+want = {"type": "stdio", "command": "bash", "args": ["-c", wrapper]}
+path = os.path.join(os.environ.get("HOME", ""), ".claude.json")
+try:
+    with open(path, encoding="utf-8") as fh:
+        live = (json.load(fh) or {}).get("mcpServers") or {}
+except (OSError, ValueError):
+    live = {}
+if name not in live:
+    print("missing")
+    sys.exit(0)
+
+def norm(spec):
+    if not isinstance(spec, dict):
+        return None
+    return {"type": spec.get("type") or "stdio",
+            "command": spec.get("command") or "",
+            "args": list(spec.get("args") or [])}
+
+print("match" if norm(live[name]) == norm(want) else "drift")
+' "$1" "$2" 2>/dev/null || printf 'missing\n'
+}
+
 while IFS=$'\t' read -r name keyfile pkg envvar extra || [ -n "$name" ]; do
   case "$name" in ''|'#'*) continue ;; esac
   if [ -z "${keyfile:-}" ] || [ -z "${pkg:-}" ] || [ -z "${envvar:-}" ]; then
@@ -49,18 +80,25 @@ while IFS=$'\t' read -r name keyfile pkg envvar extra || [ -n "$name" ]; do
     continue
   fi
 
-  if claude mcp get "$name" >/dev/null 2>&1; then
+  # The command reads the key at run time; ~/.claude.json stores only the path.
+  wrapper="export ${envvar}=\"\$(cat \"\${HOME}/${keyfile#"$HOME"/}\")\"; exec npx -y ${pkg} ${extra}"
+  state="$(_spec_state "$name" "$wrapper")"
+  if [ "$state" = "match" ]; then
     printf '[ ok ] %s — already registered\n' "$name"
     skipped=$((skipped + 1))
     continue
   fi
-
-  # The command reads the key at run time; ~/.claude.json stores only the path.
-  wrapper="export ${envvar}=\"\$(cat \"\${HOME}/${keyfile#"$HOME"/}\")\"; exec npx -y ${pkg} ${extra}"
-  printf '+ claude mcp add %s -- bash -c \x27%s\x27\n' "$name" "$wrapper"
+  if [ "$state" = "drift" ]; then
+    printf '+ claude mcp remove %s (registration drifted) && claude mcp add %s\n' "$name" "$name"
+  else
+    printf '+ claude mcp add %s -- bash -c \x27%s\x27\n' "$name" "$wrapper"
+  fi
   if [ "$DRY_RUN" = 1 ]; then
     added=$((added + 1))
     continue
+  fi
+  if [ "$state" = "drift" ]; then
+    claude mcp remove "$name" >/dev/null 2>&1 || true
   fi
   if claude mcp add "$name" -- bash -c "$wrapper"; then
     added=$((added + 1))
