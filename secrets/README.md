@@ -70,7 +70,7 @@ repo folder and the links are repointed on the next `bootstrap.sh` run.
 | `openrouter.key`, `openference.key`, `tokenrouter.key`, `orcarouter.key`, `codecraf.key` | The matching `<provider>-<agent>` commands |
 | `brave.key` | The `brave-search` MCP server |
 | `railway-asiasouth.key`, `sandbase.key` | Their own gateways/tools |
-| `figma.key`, `firecrawl.key`, `notion.key`, `perplexity.key` | Optional MCP servers, registered only when the file exists |
+| `figma.key`, `firecrawl.key`, `notion.key`, `perplexity.key` | Optional MCP servers, registered only once the file is non-empty |
 
 `litellm.key` is written by `scripts/install-litellm-proxy` with
 `openssl rand -hex 32` on first run. Leave it alone; it is not a provider key.
