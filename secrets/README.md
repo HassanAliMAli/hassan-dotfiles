@@ -23,33 +23,36 @@ repo folder and the links are repointed on the next `bootstrap.sh` run.
    cd hassan-dotfiles
    ```
 
-2. **Create a key file from its template.** Every provider has a
-   `<name>.key.example`. Copy it, then replace the comment lines with the key
-   itself:
-
-   ```bash
-   cp secrets/openrouter.key.example secrets/openrouter.key
-   chmod 600 secrets/openrouter.key
-   ${EDITOR:-nano} secrets/openrouter.key
-   ```
-
-   The file must contain the key only — one line, no quotes, no `KEY=` prefix.
-   Repeat for each provider you actually use. You do **not** need all of them.
-
-3. **Let the bootstrap link everything.** This is the only command needed:
+2. **Run the bootstrap once.** This is the only command needed, and it works
+   even before any key exists:
 
    ```bash
    bash bootstrap.sh
    ```
 
    It fetches the latest `main`, moves any key that still only exists in
-   `~/.config/secrets` into this folder, creates the `~/.config/secrets/<name>.key`
-   symlinks, fetches skills, links configs and starts the LiteLLM proxy. It never
-   prints or copies a key value.
+   `~/.config/secrets` into this folder, creates an **empty placeholder**
+   (`<name>.key`, mode 600) for every key that is still missing, creates the
+   `~/.config/secrets/<name>.key` symlinks, fetches skills, links configs,
+   writes the provider map and starts the LiteLLM proxy when its keys are
+   filled. It never prints or copies a key value.
 
-4. **Check what is still missing.**
+3. **Fill the keys you use.** Open the placeholder file and paste the key:
 
    ```bash
+   ${EDITOR:-nano} secrets/openrouter.key
+   ```
+
+   The file must contain the key only — one line, no quotes, no `KEY=` prefix.
+   Repeat for each provider you actually use. You do **not** need all of them;
+   an empty file simply means "not configured yet" and only the features that
+   need that key are skipped. `secrets/<name>.key.example` shows the format.
+
+4. **Re-run the bootstrap** so the new keys are picked up (LiteLLM starts once
+   `tokenharbor.key` and `milionseek.key` are non-empty), then check:
+
+   ```bash
+   bash bootstrap.sh
    bash bin/hdf        # menu → "Show key-file presence"
    # or: python3 scripts/providers test openrouter
    ```

@@ -14,9 +14,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Keys live in the repo (gitignored); ~/.config/secrets is a symlink farm.
 # Fall back to the home path only when this script runs outside a checkout.
 if [ -d "$REPO_ROOT/secrets" ]; then
-  SECRETS_DIR="$REPO_ROOT/secrets"
+  SECRETS_DIR="${LITELLM_SECRETS_DIR:-$REPO_ROOT/secrets}"
 else
-  SECRETS_DIR="$HOME/.config/secrets"
+  SECRETS_DIR="${LITELLM_SECRETS_DIR:-$HOME/.config/secrets}"
 fi
 KEY_FILE="$SECRETS_DIR/litellm.key"
 HELPER="$HOME/.config/litellm/key-helper.sh"
@@ -129,6 +129,30 @@ if [ "$SECRETS_DIR" != "$HOME/.config/secrets" ]; then
       printf '[ ok ] link %s/litellm.key -> %s\n' "$HOME/.config/secrets" "$rel"
     fi
   fi
+fi
+
+# --- 2b. The upstream keys the proxy serves ----------------------------------
+# A fresh machine gets empty placeholders from bootstrap, not keys. Starting the
+# proxy without them only produces a crash loop, so skip it and say what to do.
+# This is a warning, never a failure: the rest of the bootstrap is unaffected.
+missing_upstream=""
+for need in tokenharbor.key milionseek.key; do
+  if [ ! -s "$SECRETS_DIR/$need" ]; then
+    missing_upstream="$missing_upstream $need"
+  fi
+done
+if [ -n "$missing_upstream" ]; then
+  printf '[warn] LiteLLM proxy not started: these upstream keys are empty:%s\n' \
+    "$missing_upstream" >&2
+  printf '[warn] add them to %s and run bootstrap.sh again\n' "$SECRETS_DIR" >&2
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ systemctl --user disable %s (upstream keys missing)\n' "$UNIT"
+    exit 0
+  fi
+  # Disable so the unit does not crash-loop in the background until the keys
+  # exist; the next bootstrap re-enables and starts it.
+  run systemctl --user disable "$UNIT" >/dev/null 2>&1 || true
+  exit 0
 fi
 
 # --- 2. Retire the old proxy --------------------------------------------------

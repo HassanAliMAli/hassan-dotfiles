@@ -23,7 +23,7 @@ RUN_SERVICES=0   # subset: run only the user-service step
 RUN_ORACLE=0     # subset: run only the Oracle VM config step
 RUN_SKILLS=0     # subset: run only the skills fetch step
 RUN_SECRETS=0    # subset: run only the secrets migration step
-RUN_ALL=1        # default: everything except providers
+RUN_ALL=1        # default: every step, including providers
 PULL=0           # 1 => fast-forward this checkout to origin before anything else
 NO_PULL=0        # 1 => never try to update the checkout
 
@@ -41,7 +41,7 @@ hassan-dotfiles — declarative machine configuration bootstrap
 
 Usage: bootstrap.sh [OPTIONS]
 
-With no options, runs every step except providers.
+With no options, runs every step, including provider commands and saved selections.
 
 Options:
   --dry-run        Print actions without changing anything
@@ -61,7 +61,7 @@ Options:
   --oracle         Write the Oracle VM config and check reachability
   --pull           Fast-forward this checkout from origin before running
   --no-pull        Never try to update this checkout
-  --all            Run everything except providers (default)
+  --all            Run every step (default)
   -h, --help       Show this help and exit
 EOF
 }
@@ -145,6 +145,8 @@ step_packages() {
     log_err "no packages manifest at $manifest"
     return 1
   fi
+  # Prime sudo once so a long run does not stop at the first apt row.
+  pkg_sudo_prepare "$manifest"
   # A failed package must not abort the whole bootstrap; report it and let the
   # summary surface the failure. The engine sets PKG_INSTALLED/PKG_UPDATED/
   # PKG_SKIPPED/PKG_FAILED.
@@ -216,9 +218,11 @@ step_secrets() {
   # preview must never move a key out of ~/.config/secrets.
   if [ "$DRY_RUN" = 1 ]; then
     secrets_sync "$REPO_ROOT/secrets" || return 1
+    secrets_ensure "$REPO_ROOT/secrets" "$REPO_ROOT/manifest/secrets.tsv" || return 1
     return 0
   fi
   secrets_sync "$REPO_ROOT/secrets" || return 1
+  secrets_ensure "$REPO_ROOT/secrets" "$REPO_ROOT/manifest/secrets.tsv" || return 1
   check_secrets "$REPO_ROOT/manifest/secrets.tsv"
 }
 
@@ -334,15 +338,24 @@ step_render() {
 }
 
 step_providers() {
+  # sync/attach only write generated files and provider definitions; a failure
+  # there is a real error. `apply` activates saved selections and refuses when a
+  # selected provider's key file is empty — on a fresh machine that is expected,
+  # so it is a warning, not a failed bootstrap.
   if [ "$DRY_RUN" = 1 ]; then
     python3 "$REPO_ROOT/scripts/providers" sync --dry-run || return 1
     python3 "$REPO_ROOT/scripts/providers" attach --dry-run || return 1
-    python3 "$REPO_ROOT/scripts/providers" apply --dry-run
-  else
-    python3 "$REPO_ROOT/scripts/providers" sync --apply || return 1
-    python3 "$REPO_ROOT/scripts/providers" attach || return 1
-    python3 "$REPO_ROOT/scripts/providers" apply
+    if ! python3 "$REPO_ROOT/scripts/providers" apply --dry-run; then
+      log_warn "saved provider selections not applied (a selected key is empty); add it and re-run"
+    fi
+    return 0
   fi
+  python3 "$REPO_ROOT/scripts/providers" sync --apply || return 1
+  python3 "$REPO_ROOT/scripts/providers" attach || return 1
+  if ! python3 "$REPO_ROOT/scripts/providers" apply; then
+    log_warn "saved provider selections not applied (a selected key is empty); add it and re-run"
+  fi
+  return 0
 }
 
 step_services() {
@@ -487,8 +500,6 @@ main() {
   fi
   if [ "$RUN_ALL" = 1 ] || [ "$RUN_PROVIDERS" = 1 ]; then
     step_render || failed=1
-  fi
-  if [ "$RUN_PROVIDERS" = 1 ]; then
     step_providers || failed=1
   fi
   if [ "$RUN_ALL" = 1 ] || [ "$RUN_SERVICES" = 1 ]; then

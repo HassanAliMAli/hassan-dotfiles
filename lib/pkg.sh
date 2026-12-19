@@ -168,6 +168,37 @@ pkg_confirm() {
   esac
 }
 
+# pkg_sudo_prepare MANIFEST_PATH
+#
+# Some rows are `sudo apt-get ...`. Asking for the password once, up front,
+# keeps a long run from stopping at the first apt row (or failing every row when
+# there is no terminal, e.g. launched from a menu). Never fatal: when sudo
+# cannot be primed the run continues and each apt row reports its own failure.
+pkg_sudo_prepare() {
+  local manifest="${1:-}"
+  [ -f "$manifest" ] || return 0
+  grep -q 'sudo ' "$manifest" || return 0
+  if sudo -n true 2>/dev/null; then
+    return 0
+  fi
+  if [ "${DRY_RUN:-0}" = "1" ]; then
+    printf '+ sudo -v (asks once; apt rows need it)\n'
+    return 0
+  fi
+  # `sudo -v` reads the password from the terminal, not from this script's
+  # stdin, so a piped run still prompts on the tty when one is attached.
+  if [ -t 0 ] || [ -r /dev/tty ]; then
+    log_info "sudo is needed for apt packages; asking once"
+    if sudo -v; then
+      return 0
+    fi
+    log_warn "sudo was not granted; apt rows will fail, everything else continues"
+    return 0
+  fi
+  log_warn "sudo needs a password and no terminal is attached; run 'sudo -v' first if apt rows must install"
+  return 0
+}
+
 # pkg_apply_manifest MANIFEST_PATH
 #
 # Processes every packages.tsv row, honoring ONLY/SKIP (comma lists) and an

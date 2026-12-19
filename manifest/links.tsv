@@ -69,6 +69,7 @@ configs/knowledge/MCP-MISSING.md	~/.config/hdf/knowledge/MCP-MISSING.md
 # Shared-memory MCP shim target: a bare name every agent config can call, and
 # the file the apex-brain-mcp shim in ~/.local/bin points at.
 configs/apex-brain/apex-brain-mcp	~/.config/hdf/apex-brain-mcp
+
 # >>> generated provider commands (scripts/providers sync) >>>
 configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-claude
 configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-codex
