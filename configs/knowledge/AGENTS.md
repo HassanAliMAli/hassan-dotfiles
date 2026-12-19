@@ -15,6 +15,8 @@
 | `decisions.md` | Design + engineering + security ke **faisle** — jab choice ho | Jab kuch banane/badalne lage ho |
 | `playbook.md` | Checklists: launch se pehle, login security, design polish | Kaam ship karne se pehle |
 | `prompts.md` | Copy-paste prompts (dashboard, video, docs) | Jab user aisa maange |
+| `rules.md` | **Best practices master** — design, code, security, legal, architecture, video, docs, content, SEO (12 sections) | Har kaam shuru karne se pehle |
+| `prompts-pack.md` | 76 ready master prompts (dashboard, motion, video, design, docs, business, research, YouTube, sound, SEO) — `prompts.md` ka superset | Jab user aisa kaam maange; "prompts-pack §X use karo" |
 | `~/.agents/skills/` | Installed skills (~137) — `SKILL.md` files | Jab task kisi skill ka ho |
 | `MCP-MISSING.md` | Jo MCPs install nahi ho sakte (key nahi hai) | Jab user uska zikr kare |
 

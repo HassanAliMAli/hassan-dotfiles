@@ -59,12 +59,21 @@ configs/agents/claude/CLAUDE.md	~/.claude/CLAUDE.md
 configs/agents/codex/AGENTS.md	~/.codex/AGENTS.md
 configs/agents/gemini/GEMINI.md	~/.gemini/GEMINI.md
 
+# Claude Code slash commands — chhote ready prompts
+configs/agents/claude/commands/anti-slop.md	~/.claude/commands/anti-slop.md
+configs/agents/claude/commands/prelaunch.md	~/.claude/commands/prelaunch.md
+configs/agents/claude/commands/dashboard.md	~/.claude/commands/dashboard.md
+configs/agents/claude/commands/seo-article.md	~/.claude/commands/seo-article.md
+configs/agents/claude/commands/docs.md	~/.claude/commands/docs.md
+
 # Knowledge pack — every agent reads these from one shared location
 configs/knowledge/AGENTS.md	~/.config/hdf/knowledge/AGENTS.md
 configs/knowledge/decisions.md	~/.config/hdf/knowledge/decisions.md
 configs/knowledge/playbook.md	~/.config/hdf/knowledge/playbook.md
 configs/knowledge/prompts.md	~/.config/hdf/knowledge/prompts.md
 configs/knowledge/MCP-MISSING.md	~/.config/hdf/knowledge/MCP-MISSING.md
+configs/knowledge/rules.md	~/.config/hdf/knowledge/rules.md
+configs/knowledge/prompts-pack.md	~/.config/hdf/knowledge/prompts-pack.md
 
 # Shared-memory MCP shim target: a bare name every agent config can call, and
 # the file the apex-brain-mcp shim in ~/.local/bin points at.
