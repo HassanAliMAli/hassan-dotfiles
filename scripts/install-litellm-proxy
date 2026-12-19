@@ -10,7 +10,14 @@ UNIT_PATH="$HOME/.config/systemd/user/$UNIT"
 OLD_UNIT="tokenharbor-claude-proxy.service"
 OLD_UNIT_PATH="$HOME/.config/systemd/user/$OLD_UNIT"
 OLD_SCRIPT="$HOME/.config/tokenharbor/claude-proxy.py"
-SECRETS_DIR="$HOME/.config/secrets"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Keys live in the repo (gitignored); ~/.config/secrets is a symlink farm.
+# Fall back to the home path only when this script runs outside a checkout.
+if [ -d "$REPO_ROOT/secrets" ]; then
+  SECRETS_DIR="$REPO_ROOT/secrets"
+else
+  SECRETS_DIR="$HOME/.config/secrets"
+fi
 KEY_FILE="$SECRETS_DIR/litellm.key"
 HELPER="$HOME/.config/litellm/key-helper.sh"
 PORT="${LITELLM_PORT:-8787}"
@@ -106,6 +113,22 @@ else
   mv -f "$tmp" "$KEY_FILE"
   trap - EXIT
   printf '[ ok ] generated key: %s\n' "$KEY_FILE"
+fi
+
+# The launcher, Claude settings and provider-switch all read the home path, so
+# point it at the repo copy when the key lives there.
+if [ "$SECRETS_DIR" != "$HOME/.config/secrets" ]; then
+  run mkdir -p -m 700 "$HOME/.config/secrets"
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ link %s/litellm.key -> %s\n' "$HOME/.config/secrets" "$KEY_FILE"
+  else
+    rel="$(realpath -m --relative-to="$HOME/.config/secrets" "$KEY_FILE")"
+    if [ ! -L "$HOME/.config/secrets/litellm.key" ] \
+       || [ "$(realpath -- "$HOME/.config/secrets/litellm.key" 2>/dev/null || true)" != "$(realpath -- "$KEY_FILE")" ]; then
+      ln -sfn -- "$rel" "$HOME/.config/secrets/litellm.key"
+      printf '[ ok ] link %s/litellm.key -> %s\n' "$HOME/.config/secrets" "$rel"
+    fi
+  fi
 fi
 
 # --- 2. Retire the old proxy --------------------------------------------------

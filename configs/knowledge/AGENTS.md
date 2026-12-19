@@ -15,7 +15,7 @@
 | `decisions.md` | Design + engineering + security ke **faisle** — jab choice ho | Jab kuch banane/badalne lage ho |
 | `playbook.md` | Checklists: launch se pehle, login security, design polish | Kaam ship karne se pehle |
 | `prompts.md` | Copy-paste prompts (dashboard, video, docs) | Jab user aisa maange |
-| `~/.agents/skills/` | Real installed skills (134) — `SKILL.md` files | Jab task kisi skill ka ho |
+| `~/.agents/skills/` | Installed skills (~137) — `SKILL.md` files | Jab task kisi skill ka ho |
 | `MCP-MISSING.md` | Jo MCPs install nahi ho sakte (key nahi hai) | Jab user uska zikr kare |
 
 ### 0.1 Authority (kis se kis ne tarjeeh deni hai)
@@ -33,7 +33,7 @@ default deta hai.
 ### 0.2 Kaise pata karein ke skill mojood hai
 
 Skills `~/.agents/skills/` mein symlink hain (sab agents ke liye), aur `~/.claude/skills/` mein bhi.
-Tracked copies `configs/agents/skills/` mein hain; refresh: `bash bootstrap.sh --links`.
+Skill files repo mein commit nahi hoti — `bootstrap.sh` unhe `manifest/skills.tsv` ke upstream repos se fetch karke `configs/agents/skills/` mein rakhta hai aur link karta hai. Refresh: `bash bootstrap.sh --skills`.
 List: `ls ~/.agents/skills/`.
 MCP health: `claude mcp list`.
 
@@ -85,13 +85,13 @@ Details: `MCP-MISSING.md`. Key file rakho aur `bash bootstrap.sh --mcp` chalao �
 
 ---
 
-## 3. Skills — 134 installed (verified)
+## 3. Skills — ~137 installed (fetched from upstream)
 
 `ls ~/.agents/skills/` se dekho. Groups:
 - **Design:** ui-ux-pro-max, design, design-system, awesome-design-md, brand, banner-design, slides, openui, ui-styling, web-perf
 - **Cloudflare:** cloudflare, cf-cli, wrangler, workers-*, durable-objects, sandbox-*, nextjs-on-cloudflare, frameworks-on-cloudflare, turnstile-spin, gateway-workers, cloudflare-one*
 - **Engineering:** superpowers (plugin), reverse-engineer-anything, agents-sdk
-- **Naye (vendored upstreams):** taste-skill, apple-design, emil-design-eng, humanizer, last30days, diagram-design, hallmark, marketingskills (50+), ponytail (7), seed-skill (11), scrapling, impeccable, graphify
+- **Upstream se fetch hone wale:** taste-skill, apple-design, emil-design-eng, humanizer, last30days, diagram-design, hallmark, marketingskills (53), ponytail (7), seed-skill (11), scrapling, impeccable, graphify, cloudflare (25), design set (8), openui, reverse-engineer-anything
 
 **Kab use karo:**
 - UI/UX ka kaam → `ui-ux-pro-max` + `design` (+ taste-skill jab business/visitor design ho)
@@ -118,7 +118,7 @@ Details: `MCP-MISSING.md`. Key file rakho aur `bash bootstrap.sh --mcp` chalao �
 ## 5. Ye file khud kaise update hoti hai
 
 - Manual: edit karo (ye repo/backup mein hai).
-- Naya skill: `manifest/skills.tsv` mein upstream add karo → `python3 scripts/vendor-skills`, phir `bash bootstrap.sh --links`.
+- Naya skill: `manifest/skills.tsv` mein upstream add karo → `bash bootstrap.sh --skills` (fetch + link dono).
 - Naya MCP: `manifest/secrets.tsv` mein key path daalo, key file rakho → `bash bootstrap.sh --mcp`.
 - Naya rule: `decisions.md` mein likho, yahan ek line ka pointer do.
 

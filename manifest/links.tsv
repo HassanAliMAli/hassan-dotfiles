@@ -22,6 +22,10 @@ configs/litellm/config.yaml	~/.config/litellm/config.yaml
 configs/litellm/run-proxy.sh	~/.config/litellm/run-proxy.sh
 configs/litellm/key-helper.sh	~/.config/litellm/key-helper.sh
 configs/litellm/litellm-proxy.service	~/.config/systemd/user/litellm-proxy.service
+# Helper scripts are code, not secrets. They live in configs/secrets/ and are
+# linked next to the key files they read, which bootstrap keeps in the repo.
+configs/secrets/codecraf-helper.sh	~/.config/secrets/codecraf-helper.sh
+configs/secrets/railway-asiasouth-helper.sh	~/.config/secrets/railway-asiasouth-helper.sh
 configs/tokenharbor/bin/th-claude	~/.local/bin/th-claude
 configs/tokenharbor/bin/th-codex	~/.local/bin/th-codex
 configs/tokenharbor/bin/th-commandcode	~/.local/bin/th-commandcode

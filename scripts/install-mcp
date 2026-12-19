@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Install the MCP servers that the shims expect under ~/.local/share/apex-ai.
+#
+# The versions are not pinned: npm and uv resolve `latest` on every run, so a
+# bootstrap keeps the servers current instead of freezing the first install.
 # Idempotent: npm and uv replace their own files, and the shims are handled by
 # bootstrap's shims step.
 set -euo pipefail

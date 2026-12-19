@@ -6,6 +6,10 @@
 # this step can run on every bootstrap. It needs network access on a fresh
 # machine; when the plugin is already installed it does not.
 #
+# Installed plugins are not frozen: the marketplace is refreshed and each
+# plugin is updated to its latest published version, so `bootstrap.sh` keeps
+# them current instead of only installing once.
+#
 # Nothing is installed here beyond the plugins: the claude CLI comes from the
 # packages step, and this script only registers marketplaces and plugins.
 set -euo pipefail
@@ -65,13 +69,25 @@ while IFS=$'\t' read -r market source plugin || [ -n "$market" ]; do
   plugin_id="$plugin@$market"
 
   if _installed "$plugin_id"; then
-    printf '[ ok ] %s — already installed\n' "$plugin_id"
+    if [ "$DRY_RUN" = 1 ]; then
+      printf '+ claude plugin marketplace update %s && claude plugin update %s\n' \
+        "$market" "$plugin_id"
+      printf '[ ok ] %s — already installed (would update)\n' "$plugin_id"
+    elif claude plugin update "$plugin_id" --json >/dev/null 2>&1; then
+      printf '[ ok ] %s — up to date\n' "$plugin_id"
+    else
+      printf '[warn] %s — installed, but the update check failed\n' "$plugin_id" >&2
+    fi
     present=$((present + 1))
     continue
   fi
 
   if [ "$DRY_RUN" = 1 ]; then
-    _marketplace_known "$market" || printf '+ claude plugin marketplace add %s\n' "$source"
+    if _marketplace_known "$market"; then
+      printf '+ claude plugin marketplace update %s\n' "$market"
+    else
+      printf '+ claude plugin marketplace add %s\n' "$source"
+    fi
     printf '+ claude plugin install %s -y\n' "$plugin_id"
     added=$((added + 1))
     continue
@@ -83,6 +99,9 @@ while IFS=$'\t' read -r market source plugin || [ -n "$market" ]; do
       failed=$((failed + 1))
       continue
     fi
+  else
+    # Refresh the catalog so a new release is visible to `plugin install`.
+    claude plugin marketplace update "$market" >/dev/null 2>&1 || true
   fi
   if claude plugin install "$plugin_id" -y --json >/dev/null 2>&1; then
     printf '[ ok ] %s — installed\n' "$plugin_id"

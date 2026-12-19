@@ -21,7 +21,10 @@ RUN_PROVIDERS=0  # subset: run only the providers step
 RUN_MCP=0        # subset: run only the MCP registration step
 RUN_SERVICES=0   # subset: run only the user-service step
 RUN_ORACLE=0     # subset: run only the Oracle VM config step
+RUN_SKILLS=0     # subset: run only the skills fetch step
 RUN_ALL=1        # default: everything except providers
+PULL=0           # 1 => fast-forward this checkout to origin before anything else
+NO_PULL=0        # 1 => never try to update the checkout
 
 # --- Libraries ----------------------------------------------------------------
 for _lib in "$REPO_ROOT"/lib/*.sh; do
@@ -52,7 +55,10 @@ Options:
   --providers      Run only the providers step
   --mcp            Run only the MCP registration step (Claude servers, all + key-gated)
   --services       Run only the LiteLLM proxy user-service step
+  --skills         Run only the agent-skills fetch step
   --oracle         Write the Oracle VM config and check reachability
+  --pull           Fast-forward this checkout from origin before running
+  --no-pull        Never try to update this checkout
   --all            Run everything except providers (default)
   -h, --help       Show this help and exit
 EOF
@@ -79,7 +85,10 @@ while [ "$#" -gt 0 ]; do
     --providers)  RUN_PROVIDERS=1; RUN_ALL=0 ;;
     --mcp)        RUN_MCP=1; RUN_ALL=0 ;;
     --services)   RUN_SERVICES=1; RUN_ALL=0 ;;
+    --skills)     RUN_SKILLS=1; RUN_ALL=0 ;;
     --oracle)     RUN_ORACLE=1; RUN_ALL=0 ;;
+    --pull)       PULL=1 ;;
+    --no-pull)    NO_PULL=1 ;;
     --all)        RUN_ALL=1 ;;
     -h|--help)    usage; exit 0 ;;
     *)
@@ -142,7 +151,71 @@ step_packages() {
   fi
 }
 
+step_pull() {
+  # The repo is the install source, so the first thing a run should do is bring
+  # it to the latest main. Only a fast-forward is ever done: a dirty checkout,
+  # local commits or a detached worktree is left alone and reported, never
+  # merged, reset or force-pushed.
+  local branch remote
+  command -v git >/dev/null 2>&1 || { log_warn "git is not installed; skipping update"; return 0; }
+  git -C "$REPO_ROOT" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  branch="$(git -C "$REPO_ROOT" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+  if [ -z "$branch" ]; then
+    log_warn "checkout is not on a branch; skipping update"
+    return 0
+  fi
+  remote="$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null || true)"
+  [ -n "$remote" ] || { log_info "no origin remote; skipping update"; return 0; }
+  # Only a branch that is published upstream can be updated; a local feature
+  # branch or a worktree branch has nothing to fast-forward to.
+  git -C "$REPO_ROOT" rev-parse --verify --quiet "refs/remotes/origin/$branch" >/dev/null \
+    || { log_info "$branch is not published on origin; skipping update"; return 0; }
+  if [ -n "$(git -C "$REPO_ROOT" status --porcelain 2>/dev/null)" ]; then
+    log_warn "working tree has local changes; skipping update (commit or stash them first)"
+    return 0
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ git -C %s pull --ff-only\n' "$REPO_ROOT"
+    return 0
+  fi
+  if ! git -C "$REPO_ROOT" fetch --quiet origin "$branch" 2>/dev/null; then
+    log_warn "cannot fetch origin/$branch from $remote; continuing with the current checkout"
+    return 0
+  fi
+  if git -C "$REPO_ROOT" merge --ff-only --quiet "origin/$branch"; then
+    log_ok "checkout updated to origin/$branch ($(git -C "$REPO_ROOT" rev-parse --short HEAD))"
+  else
+    log_warn "origin/$branch cannot be fast-forwarded; continuing with the current checkout"
+  fi
+  return 0
+}
+
+step_skills() {
+  # Third-party skill files are not committed. They are fetched from their
+  # upstream repositories here, before the link step, so a fresh machine and an
+  # existing one both end up with the latest copies.
+  local script="$REPO_ROOT/scripts/install-skills"
+  if [ ! -x "$script" ]; then
+    log_err "missing executable: $script"
+    return 1
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    python3 -I "$script" --dry-run
+  else
+    python3 -I "$script"
+  fi
+}
+
 step_secrets() {
+  # Keys live in <repo>/secrets, gitignored; ~/.config/secrets keeps working
+  # through a relative symlink per file. This moves anything still only in the
+  # home directory into the repo on the first run. A dry run only reports: a
+  # preview must never move a key out of ~/.config/secrets.
+  if [ "$DRY_RUN" = 1 ]; then
+    secrets_sync "$REPO_ROOT/secrets" || return 1
+    return 0
+  fi
+  secrets_sync "$REPO_ROOT/secrets" || return 1
   check_secrets "$REPO_ROOT/manifest/secrets.tsv"
 }
 
@@ -190,7 +263,9 @@ step_links() {
   LINK_OK=0
   LINK_FAILED=0
 
-  if [ -f "$skills_manifest" ]; then
+  if [ ! -f "$skills_manifest" ]; then
+    log_warn "no skills manifest yet; run bootstrap.sh --skills to fetch and link them"
+  else
     # Back up replaced skill directories outside ~/.agents/skills: a directory
     # left beside the skill would be discovered as a second skill of that name.
     LINK_TREE_BACKUP="$HOME/.local/share/hdf/backups/skills"
@@ -199,8 +274,6 @@ step_links() {
       failed=1
     fi
     unset LINK_TREE_BACKUP
-  else
-    log_warn "no skills manifest at $skills_manifest; skills left unlinked"
   fi
 
   LINK_OK=$((files_ok + LINK_OK))
@@ -376,6 +449,12 @@ step_summary() {  log_info "summary: ${PKG_INSTALLED:-0} installed, ${PKG_UPDATE
 # --- Main ---------------------------------------------------------------------
 main() {
   local failed=0
+  if [ "$RUN_ALL" = 1 ] && [ "$NO_PULL" = 0 ]; then
+    PULL=1
+  fi
+  if [ "$PULL" = 1 ] && [ "$NO_PULL" = 0 ]; then
+    step_pull || failed=1
+  fi
   if [ "$RUN_ALL" = 1 ]; then
     step_os
   fi
@@ -390,6 +469,12 @@ main() {
   # MCP binaries on a fresh machine. Links run first because a shim target can
   # itself be a linked repo file (apex-brain-mcp under ~/.config/hdf), and a
   # shim created before its target exists would point at nothing.
+  if [ "$RUN_ALL" = 1 ] || [ "$RUN_SKILLS" = 1 ]; then
+    # Fetch before linking: links resolve into configs/agents/skills, and a
+    # fresh clone has none of those directories yet. A bare `--links` does not
+    # fetch, so provider sync stays offline; it links what is already there.
+    step_skills || failed=1
+  fi
   if [ "$RUN_ALL" = 1 ] || [ "$RUN_LINKS" = 1 ]; then
     step_links || failed=1
     step_shims || failed=1

@@ -1,21 +1,33 @@
-# skills: upstream repositories vendored into configs/agents/skills/.
-# Columns: repo<TAB>branch<TAB>sparse-path<TAB>mode<TAB>exclude
-#   sparse-path  comma-separated paths for a sparse clone; "-" clones the root
-#   mode         dirs = every folder containing SKILL.md is a skill
-#                root = the repository root itself is one skill
-#   exclude      comma-separated paths inside a skill to drop after copying
-#                (demo/marketing media only; never a template the SKILL.md uses)
-# Vendored copies are committed, so a fresh machine needs no network.
-# Refresh with: python3 scripts/vendor-skills
-emilkowalski/skills	main	skills	dirs	-
-blader/humanizer	main	skills	dirs	-
-mvanhorn/last30days-skill	main	skills	dirs	assets
-cathrynlavery/diagram-design	main	skills	dirs	-
-Nutlope/hallmark	main	skills	dirs	-
-coreyhaines31/marketingskills	main	skills	dirs	-
-DietrichGebert/ponytail	main	.openclaw/skills	dirs	-
-Jakeschincariol/seed-skill	main	-	dirs	-
-senlindesign/taste-skill	main	-	root	docs
-pbakaus/impeccable	main	plugin	dirs	-
-D4Vinci/Scrapling	main	agent-skill	dirs	-
-Graphify-Labs/graphify	main	skills/graphify	dirs	-
+# skills: upstream repositories fetched at install time.
+#
+# Skill files are NOT committed. scripts/install-skills clones each repository
+# into a local cache (~/.cache/hdf/skills), copies the skill folders into
+# configs/agents/skills/ (gitignored) and regenerates manifest/skill-links.tsv.
+# bootstrap.sh runs it before the link step, so a fresh machine fetches the
+# latest skills on its first run.
+#
+# Columns: repo<TAB>branch<TAB>path<TAB>mode<TAB>only<TAB>exclude
+#   branch   branch to clone; "-" means the repository's default branch
+#   path     subdirectory holding the skills; "-" means the repository root
+#   mode     dirs = every folder containing SKILL.md under path is one skill
+#            root = path itself is one skill
+#   only     comma-separated skill folder names to keep; "-" means all of them
+#   exclude  comma-separated paths inside a skill to drop after copying
+#            (demo/marketing media only; never a template the SKILL.md uses)
+emilkowalski/skills	main	skills	dirs	-	-
+blader/humanizer	main	skills	dirs	-	-
+mvanhorn/last30days-skill	main	skills	dirs	-	assets
+cathrynlavery/diagram-design	main	skills	dirs	-	-
+Nutlope/hallmark	main	skills	dirs	-	-
+coreyhaines31/marketingskills	main	skills	dirs	-	-
+DietrichGebert/ponytail	main	.openclaw/skills	dirs	-	-
+Jakeschincariol/seed-skill	main	-	dirs	-	-
+senlindesign/taste-skill	main	-	root	-	docs
+pbakaus/impeccable	main	plugin/skills	dirs	-	-
+D4Vinci/Scrapling	main	agent-skill	dirs	-	-
+Graphify-Labs/graphify	-	skills	dirs	-	-
+cloudflare/skills	main	skills	dirs	-	-
+nextlevelbuilder/ui-ux-pro-max-skill	main	.claude/skills	dirs	-	-
+morluto/rea	main	.agents/skills	dirs	reverse-engineer-anything	-
+thesysdev/skills	main	skills	dirs	openui	-
+wearescientist/awesome-design-md	main	-	root	-	-

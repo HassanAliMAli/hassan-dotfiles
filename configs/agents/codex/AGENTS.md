@@ -107,7 +107,7 @@ Runbook: `~/Desktop/Second_Brain/99 System/Runbook.md`.
 
 # Agent Pack — bina bole use karo (hassan-dotfiles)
 
-Ye repo 134 skills aur ek knowledge pack ke saath aata hai. **User ke bole baghair**
+Ye repo ~137 skills (upstream se fetch) aur ek knowledge pack ke saath aata hai. **User ke bole baghair**
 ye parho aur apply karo:
 
 1. `~/.config/hdf/knowledge/AGENTS.md` — entry point + authority order + defaults.
@@ -120,13 +120,15 @@ ye parho aur apply karo:
 ship karne se pehle `playbook.md`. Ye user ki apni chat (44 Instagram reels) se banaya gaya hai —
 wahi taste aur rules jo user chahta hai.
 
-**Skills:** `~/.claude/skills/` aur `~/.agents/skills/` mein 134 skills symlinked hain
+**Skills:** `~/.claude/skills/` aur `~/.agents/skills/` mein 137 skills symlinked hain
 (taste-skill, apple-design, impeccable, ui-ux-pro-max, hallmark, humanizer, marketingskills,
 seed-skill, ponytail, graphify, scrapling, diagram-design, last30days, emil-design-eng...).
 Kisi task pe pehle relevant skill dhoondo, phir kaam karo.
 
-**Refresh:** `bash bootstrap.sh --links` (skills + knowledge links). Naya upstream skill
-`manifest/skills.tsv` mein daal ke `python3 scripts/vendor-skills` chalao.
+**Refresh:** `bash bootstrap.sh --skills` — skills upstream repos se fetch hote hain
+(`manifest/skills.tsv`), repo mein skill files commit nahi hoti. `bash bootstrap.sh`
+khud checkout latest `main` par fast-forward karta hai, phir skills fetch karta hai aur
+links + knowledge lagata hai. Naya upstream skill `manifest/skills.tsv` mein add karo.
 
 **Rule:** jab user "tum khud best decision do" bole — `decisions.md` ke defaults use karo,
 magar paisa/product/deploy ke faisle user se poochho.

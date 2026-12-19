@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Install the latest GitHub MCP server release into ~/.local/bin.
+#
+# Always the `latest` release asset, so a bootstrap upgrades an older binary.
 set -euo pipefail
 
 case "$(uname -m)" in

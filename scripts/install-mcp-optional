@@ -7,8 +7,8 @@
 # ~/.claude.json or echoed here — only the key's path is.
 #
 # Idempotent: an already-registered server is left as it is. Nothing is
-# installed here; `npx -y` fetches the package on first use, the same contract
-# as `claude mcp add` itself.
+# installed here; `npx -y` fetches the package (latest) on every use, so the
+# key-gated servers update themselves without a bootstrap step.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
