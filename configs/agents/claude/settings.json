@@ -1,12 +1,34 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "apiKeyHelper": "cat \"$HOME/.config/secrets/litellm.key\"",
   "env": {
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-    "CLAUDE_CODE_ATTRIBUTION_HEADER": "0"
+    "CLAUDE_CODE_ATTRIBUTION_HEADER": "0",
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:8787",
+    "ANTHROPIC_MODEL": "claude-100milionseek",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-100milionseek",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-100milionseek",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-100milionseek",
+    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "198000",
+    "ANTHROPIC_AUTH_TOKEN": "",
+    "ANTHROPIC_API_KEY": ""
   },
   "permissions": {
-    "defaultMode": "auto"
+    "defaultMode": "bypassPermissions"
+  },
+  "model": "claude-100milionseek",
+  "worktree": {
+    "baseRef": "fresh"
+  },
+  "enabledPlugins": {
+    "superpowers@claude-plugins-official": true
   },
   "tui": "fullscreen",
-  "theme": "dark"
+  "prefersReducedMotion": true,
+  "skipDangerousModePermissionPrompt": true,
+  "theme": "dark",
+  "editorMode": "normal",
+  "verbose": true,
+  "preferredNotifChannel": "auto",
+  "autoCompactEnabled": true
 }

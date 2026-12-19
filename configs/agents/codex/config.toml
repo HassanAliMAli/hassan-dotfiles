@@ -72,6 +72,15 @@ enabled = false
 [mcp_servers.apex-github.http_headers]
 X-MCP-Readonly = "true"
 
+# Shared memory. The shim resolves the checkout from $HOME so no literal
+# /home/<user> path is tracked, and fails with a clear message when the
+# separate (private) Second Brain repository is not cloned.
+[mcp_servers.apex-brain]
+command = "apex-brain-mcp"
+args = []
+startup_timeout_sec = 30
+tool_timeout_sec = 120
+
 [tui]
 status_line = ["model-with-reasoning", "thread-name", "project-name", "git-branch", "context-remaining", "five-hour-limit"]
 status_line_use_colors = true

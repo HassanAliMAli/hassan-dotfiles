@@ -1,0 +1,17 @@
+# claude-mcp: name<TAB>json. {HOME} is expanded to $HOME at registration time.
+#
+# Claude Code does not read mcpServers from settings.json; it stores user-scope
+# servers in ~/.claude.json via `claude mcp add-json`. This manifest is the
+# tracked copy, registered by scripts/install-claude-mcp (the mcp step).
+#
+# The binaries these rows call are installed by the packages step (scripts/
+# install-mcp, scripts/install-github-mcp) and exposed on PATH by the shims step.
+# Keys stay in files: BRAVE_API_KEY_FILE is a path, never a value.
+apex-brain	{"type":"stdio","command":"apex-brain-mcp","args":[]}
+brave-search	{"type":"stdio","command":"brave-search-mcp-server","args":["--transport","stdio"],"env":{"BRAVE_API_KEY_FILE":"{HOME}/.config/secrets/brave.key"}}
+playwright	{"type":"stdio","command":"playwright-mcp","args":["--headless","--isolated","--browser","chrome"]}
+apex-context7	{"type":"stdio","command":"context7-mcp","args":[]}
+apex-chrome-devtools	{"type":"stdio","command":"chrome-devtools-mcp","args":["--headless","--isolated","--no-usage-statistics"]}
+apex-serena	{"type":"stdio","command":"serena","args":["start-mcp-server","--project-from-cwd","--context","codex","--enable-web-dashboard","False","--open-web-dashboard","False","--agent-interface","tools"]}
+apex-github	{"type":"stdio","command":"github-mcp-server","args":["stdio"]}
+cloudflare	{"type":"http","url":"https://mcp.cloudflare.com/mcp"}

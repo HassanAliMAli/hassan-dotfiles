@@ -102,3 +102,6 @@ hai jahan tum ne chhora. Summary ke baghair agla agent andhere mein hoga.
 - Jhooti kamyabi ka dawa nahi. Jo verify nahi hua, likho "verify nahi hua".
 
 Runbook: `~/Desktop/Second_Brain/99 System/Runbook.md`.
+
+---
+Agent Pack: read ~/.config/hdf/knowledge/AGENTS.md (entry), decisions.md (defaults), playbook.md (checklists), prompts.md, MCP-MISSING.md. Apply without being asked; 134 skills in ~/.agents/skills and ~/.claude/skills.

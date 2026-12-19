@@ -1,8 +1,9 @@
 # packages: name<TAB>check<TAB>install<TAB>update<TAB>kind<TAB>stale. Use "-" for an empty field.
 whiptail	command -v whiptail	sudo apt-get install -y whiptail	-	apt	-
-git	command -v git	-	sudo apt-get install -y --only-upgrade git	apt	-
-curl	command -v curl	-	sudo apt-get install -y --only-upgrade curl	apt	-
-nushell	command -v nu	sudo apt-get install -y nushell	sudo apt-get install -y --only-upgrade nushell	apt	-
+git	command -v git	sudo apt-get install -y git	sudo apt-get install -y --only-upgrade git	apt	-
+curl	command -v curl	sudo apt-get install -y curl	sudo apt-get install -y --only-upgrade curl	apt	-
+# nushell is not in the Ubuntu archive: add the maintainer's apt repository first.
+nushell	command -v nu	sudo install -d -m 755 /etc/apt/keyrings && curl -fsSL https://apt.fury.io/nushell/gpg.key | sudo gpg --batch --yes --dearmor -o /etc/apt/keyrings/fury-nushell.gpg && echo 'deb [signed-by=/etc/apt/keyrings/fury-nushell.gpg] https://apt.fury.io/nushell/ /' | sudo tee /etc/apt/sources.list.d/fury-nushell.list >/dev/null && sudo apt-get update && sudo apt-get install -y nushell	sudo apt-get install -y --only-upgrade nushell	apt	-
 wezterm-nightly	command -v wezterm	curl -fsSL https://apt.fury.io/wez/gpg.key | sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/wezterm-fury.gpg && echo 'deb [signed-by=/usr/share/keyrings/wezterm-fury.gpg] https://apt.fury.io/wez/ * *' | sudo tee /etc/apt/sources.list.d/wezterm.list >/dev/null && sudo apt-get update && sudo apt-get install -y wezterm-nightly	sudo apt-get install -y --only-upgrade wezterm-nightly	apt	-
 ripgrep	command -v rg	sudo apt-get install -y ripgrep	sudo apt-get install -y --only-upgrade ripgrep	apt	-
 fd-find	command -v fdfind	sudo apt-get install -y fd-find	sudo apt-get install -y --only-upgrade fd-find	apt	-
@@ -10,7 +11,11 @@ bat	command -v batcat	sudo apt-get install -y bat	sudo apt-get install -y --only
 eza	command -v eza	sudo apt-get install -y eza	sudo apt-get install -y --only-upgrade eza	apt	-
 starship	command -v starship || test -x "$HOME/.local/bin/starship"	curl -sS https://starship.rs/install.sh | sh -s -- -y -b "$HOME/.local/bin"	-	custom	-
 zoxide	command -v zoxide	sudo apt-get install -y zoxide	sudo apt-get install -y --only-upgrade zoxide	apt	-
-nodejs	command -v node	sudo apt-get install -y nodejs	sudo apt-get install -y --only-upgrade nodejs	apt	-
+# zshrc and zshenv are linked, so zsh must exist for them to be read.
+zsh	command -v zsh	sudo apt-get install -y zsh	-	apt	-
+# Ubuntu's nodejs package does not ship npm, so install from NodeSource, which
+# bundles both. The npm-global rows below need npm.
+nodejs	command -v node && command -v npm	sudo install -d -m 755 /etc/apt/keyrings && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | sudo gpg --batch --yes --dearmor -o /etc/apt/keyrings/nodesource.gpg && echo 'deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main' | sudo tee /etc/apt/sources.list.d/nodesource.list >/dev/null && sudo apt-get update && sudo apt-get install -y nodejs	sudo apt-get install -y --only-upgrade nodejs	apt	-
 python3	command -v python3	-	sudo apt-get install -y --only-upgrade python3	apt	-
 gh	command -v gh	sudo apt-get install -y gh	sudo apt-get install -y --only-upgrade gh	apt	-
 pnpm	command -v pnpm	npm install -g pnpm@latest	npm install -g pnpm@latest	npm-global	-

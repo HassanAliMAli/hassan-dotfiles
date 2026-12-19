@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Vendor the skill repositories listed in manifest/skills.tsv.
+
+The skills under configs/agents/skills/ are committed, so a fresh machine gets
+them with no network. This script is the reproducible source of that tree: it
+clones (or refreshes) each upstream repository into a cache, copies every
+folder that contains a SKILL.md into the repo, and applies the exclusions in
+the manifest.
+
+    python3 scripts/vendor-skills            # add or refresh from upstream
+    python3 scripts/vendor-skills --check    # report drift, write nothing
+    python3 scripts/vendor-skills --dry-run  # print what would change
+
+Cloned repositories are never executed; only SKILL.md trees are copied. The
+cache lives in .vendor-cache/ (gitignored) and can be deleted at any time.
+
+Skills vendored by the skills CLI (`npx skills add ...`, tracked in
+.skill-lock.json) are not listed in the manifest and are never touched here.
+"""
+import argparse
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MANIFEST = ROOT / "manifest/skills.tsv"
+REPO_SKILLS = ROOT / "configs/agents/skills"
+CACHE = ROOT / ".vendor-cache"
+
+# Upstream folder name -> skill id used in this repo.
+RENAMES = {
+    "Scrapling-Skill": "scrapling",
+    "scrapling-official": "scrapling",
+}
+
+# Never copied out of a cloned repository.
+EXCLUDE_ALWAYS = {".git", "__pycache__", "node_modules"}
+
+
+def read_manifest(path):
+    rows = []
+    for number, raw in enumerate(path.read_text().splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) != 5:
+            raise ValueError(f"{path}:{number}: expected 5 tab-separated columns")
+        repo, branch, sparse, mode, exclude = parts
+        if mode not in ("dirs", "root"):
+            raise ValueError(f"{path}:{number}: unknown mode {mode!r}")
+        rows.append({
+            "repo": repo,
+            "branch": branch,
+            "sparse": "" if sparse == "-" else sparse,
+            "mode": mode,
+            "exclude": [e for e in exclude.split(",") if e and e != "-"],
+        })
+    return rows
+
+
+def run(*args, cwd=None):
+    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"{' '.join(args)}: {result.stderr.strip()}")
+    return result.stdout
+
+
+def clone(row, dry_run):
+    dest = CACHE / row["repo"].replace("/", "__")
+    if dry_run:
+        return dest
+    CACHE.mkdir(parents=True, exist_ok=True)
+    if not (dest / ".git").is_dir():
+        if row["sparse"]:
+            run("git", "clone", "--depth", "1", "--filter=blob:none", "--sparse",
+                "--branch", row["branch"],
+                f"https://github.com/{row['repo']}.git", str(dest))
+            run("git", "-C", str(dest), "sparse-checkout", "set", "--no-cone",
+                row["sparse"])
+        else:
+            run("git", "clone", "--depth", "1", "--branch", row["branch"],
+                f"https://github.com/{row['repo']}.git", str(dest))
+    else:
+        run("git", "-C", str(dest), "fetch", "--depth", "1", "origin",
+            row["branch"])
+        run("git", "-C", str(dest), "reset", "--hard", "FETCH_HEAD")
+        if row["sparse"]:
+            run("git", "-C", str(dest), "sparse-checkout", "set", "--no-cone",
+                row["sparse"])
+    return dest
+
+
+def skill_dirs(row, dest):
+    """Every directory that contains a SKILL.md (case-insensitive)."""
+    if row["mode"] == "root":
+        if any(p.is_file() and p.name.lower() == "skill.md" for p in dest.iterdir()):
+            return [dest]
+        return []
+    found = []
+    for path in sorted(dest.rglob("*")):
+        if not path.is_file() or path.name.lower() != "skill.md":
+            continue
+        if any(part in EXCLUDE_ALWAYS for part in path.relative_to(dest).parts):
+            continue
+        found.append(path.parent)
+    return found
+
+
+def copy_skill(src, dest, exclude, dry_run):
+    def ignore(directory, names):
+        directory = Path(directory)
+        drop = {n for n in names if n in EXCLUDE_ALWAYS}
+        for name in names:
+            if name in exclude and (directory / name).is_dir():
+                drop.add(name)
+        return sorted(drop)
+
+    if dry_run:
+        return
+    shutil.copytree(src, dest, dirs_exist_ok=True, ignore=ignore,
+                    copy_function=shutil.copy2)
+    # Claude Code looks for SKILL.md; a few upstreams ship skill.md.
+    lower = dest / "skill.md"
+    upper = dest / "SKILL.md"
+    if lower.is_file() and not upper.exists():
+        lower.rename(upper)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--check", action="store_true",
+                       help="report manifest skills missing from the repo")
+    group.add_argument("--dry-run", action="store_true",
+                       help="print actions without cloning or copying")
+    args = parser.parse_args()
+
+    rows = read_manifest(MANIFEST)
+    planned, copied, missing = [], 0, []
+
+    for row in rows:
+        try:
+            dest = clone(row, args.dry_run)
+        except (OSError, RuntimeError) as exc:
+            print(f"vendor-skills: {row['repo']}: {exc}", file=sys.stderr)
+            return 1
+        if args.dry_run:
+            print(f"{row['repo']}: would clone into {dest.relative_to(ROOT)}")
+            continue
+        dirs = skill_dirs(row, dest)
+        if not dirs:
+            print(f"vendor-skills: no SKILL.md in {row['repo']}", file=sys.stderr)
+            return 1
+        for src in dirs:
+            name = row["repo"].split("/")[1] if row["mode"] == "root" else src.name
+            name = RENAMES.get(name, name)
+            target = REPO_SKILLS / name
+            planned.append(name)
+            if args.check:
+                if not (target / "SKILL.md").is_file():
+                    missing.append(name)
+                continue
+            copy_skill(src, target, row["exclude"], False)
+            copied += 1
+
+    if args.dry_run:
+        return 0
+    if args.check:
+        for name in sorted(missing):
+            print(f"{name}: in manifest, missing from {REPO_SKILLS.relative_to(ROOT)}")
+        if missing:
+            return 1
+        print(f"{len(planned)} manifest skills present, {len(rows)} upstream repositories")
+        return 0
+    print(f"vendor-skills: {copied} skill(s) refreshed from {len(rows)} repositories")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, shutil.Error) as exc:
+        print(f"vendor-skills: {exc}", file=sys.stderr)
+        sys.exit(1)

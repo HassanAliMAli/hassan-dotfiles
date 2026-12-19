@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# Register the Claude Code MCP servers listed in manifest/claude-mcp.tsv.
+#
+# Claude Code keeps user-scope servers in ~/.claude.json, not in settings.json,
+# so a fresh machine has none until they are added with `claude mcp add-json`.
+# This is that step, made idempotent: a server already registered is left alone.
+#
+# `claude mcp add-json` refuses to replace an existing name, so a manifest edit
+# would silently never reach the live config. A registered server whose live
+# spec differs from the manifest is therefore removed and re-added; the manifest
+# is the source of truth.
+#
+# Nothing is installed here. The packages and shims steps install the binaries
+# these rows call; a missing binary shows up as a failed server in
+# `claude mcp list`, not as a registration failure.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MANIFEST="$REPO_ROOT/manifest/claude-mcp.tsv"
+DRY_RUN=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    *) printf 'install-claude-mcp: unknown arg: %s\n' "$arg" >&2; exit 2 ;;
+  esac
+done
+
+[ -f "$MANIFEST" ] || { printf 'install-claude-mcp: no manifest at %s\n' "$MANIFEST" >&2; exit 1; }
+# The claude CLI lives in ~/.npm-global/bin (or ~/.local/bin); a non-interactive
+# shell does not always have those on PATH yet, e.g. when this is run alone.
+for dir in "$HOME/.npm-global/bin" "$HOME/.local/bin"; do
+  [ -d "$dir" ] || continue
+  case ":$PATH:" in *":$dir:"*) ;; *) PATH="$dir:$PATH" ;; esac
+done
+export PATH
+command -v claude >/dev/null 2>&1 || { printf 'install-claude-mcp: claude CLI is required\n' >&2; exit 1; }
+
+added=0 updated=0 present=0 failed=0 warned=0
+
+# _spec_state SPEC
+#
+# Compares one manifest spec with the user-scope registration stored in
+# ~/.claude.json. Prints, on one line:
+#   missing        not registered in the user scope
+#   match          registered with the same fields
+#   drift<TAB>JSON registered, but the live spec differs (JSON = live spec)
+#   invalid        the manifest row is not valid JSON (caller reports it)
+#
+# Only the fields a manifest row can carry are compared (type, command, args,
+# url, headers, env); an empty `env` Claude adds on its own is ignored.
+# Read-only: this never writes ~/.claude.json.
+_spec_state() {
+  python3 -I -c 'import json, os, sys
+want_raw = sys.argv[1]
+try:
+    want = json.loads(want_raw)
+except ValueError:
+    print("invalid")
+    sys.exit(0)
+
+def norm(spec):
+    if not isinstance(spec, dict):
+        return None
+    kind = spec.get("type") or ("http" if spec.get("url") else "stdio")
+    if kind in ("http", "sse"):
+        out = {"type": kind, "url": spec.get("url") or ""}
+        headers = spec.get("headers") or {}
+        if headers:
+            out["headers"] = headers
+        return out
+    out = {"type": "stdio", "command": spec.get("command") or "",
+           "args": list(spec.get("args") or [])}
+    env = spec.get("env") or {}
+    if env:
+        out["env"] = env
+    return out
+
+path = os.path.join(os.environ.get("HOME", ""), ".claude.json")
+try:
+    with open(path, encoding="utf-8") as fh:
+        live = (json.load(fh) or {}).get("mcpServers") or {}
+except (OSError, ValueError):
+    live = {}
+name = sys.argv[2]
+if name not in live:
+    print("missing")
+elif norm(live[name]) == norm(want):
+    print("match")
+else:
+    print("drift\t" + json.dumps(norm(live[name]), sort_keys=True))
+' "$1" "$2" 2>/dev/null || printf 'missing\n'
+}
+
+# _spec_command SPEC
+#
+# Echoes the `command` field of a stdio server spec, or nothing. Used to warn
+# when a server is registered but its binary is not installed: the registration
+# would succeed and the server would then fail on every connection, which is a
+# confusing way to learn the packages step did not finish.
+_spec_command() {
+  python3 -I -c 'import json,sys
+try:
+    print(json.loads(sys.argv[1]).get("command") or "")
+except ValueError:
+    pass' "$1" 2>/dev/null || true
+}
+
+# _warn_dependencies NAME SPEC
+#
+# Registers a warning, never a failure, for the two dependency shapes a row can
+# have: a binary on PATH, and a `--project` directory.
+_warn_dependencies() {
+  local name="$1" spec="$2" cmd project
+  cmd="$(_spec_command "$spec")"
+  if [ -n "$cmd" ] && ! command -v "$cmd" >/dev/null 2>&1; then
+    printf '[warn] %s — command not on PATH yet: %s (packages step incomplete?)\n' "$name" "$cmd" >&2
+    warned=$((warned + 1))
+  fi
+  case "$spec" in
+    *'"--project"'*)
+      project="$(python3 -I -c 'import json,sys
+spec = json.loads(sys.argv[1])
+args = spec.get("args") or []
+if "--project" in args:
+    print(args[args.index("--project") + 1])' "$spec" 2>/dev/null || true)"
+      if [ -n "$project" ] && [ ! -d "$project" ]; then
+        printf '[warn] %s — project directory missing: %s (clone it before this server can start)\n' "$name" "$project" >&2
+        warned=$((warned + 1))
+      fi ;;
+  esac
+}
+
+while IFS=$'\t' read -r name spec || [ -n "$name" ]; do
+  case "$name" in ''|'#'*) continue ;; esac
+  if [ -z "${spec:-}" ]; then
+    printf '[fail] malformed row: %s\n' "$name" >&2
+    failed=$((failed + 1))
+    continue
+  fi
+  # {HOME} keeps the manifest portable; the live config needs a real path.
+  spec="${spec//\{HOME\}/$HOME}"
+
+  state_line="$(_spec_state "$spec" "$name")"
+  state="${state_line%%$'\t'*}"
+  live_spec="${state_line#*$'\t'}"
+
+  case "$state" in
+    invalid)
+      printf '[fail] %s — manifest spec is not valid JSON\n' "$name" >&2
+      failed=$((failed + 1))
+      continue ;;
+    match)
+      printf '[ ok ] %s — already registered\n' "$name"
+      present=$((present + 1))
+      _warn_dependencies "$name" "$spec"
+      continue ;;
+    drift)
+      if [ "$DRY_RUN" = 1 ]; then
+        printf '+ claude mcp remove %s -s user && claude mcp add-json --scope user %s %s\n' \
+          "$name" "$name" "$spec"
+        printf '       live differs: %s\n' "$live_spec"
+        updated=$((updated + 1))
+        _warn_dependencies "$name" "$spec"
+        continue
+      fi
+      # add-json will not replace an existing name, so remove first. A failed
+      # remove leaves the server in place; do not attempt the add then, or the
+      # add would report "already exists" and hide the real error.
+      if ! claude mcp remove "$name" -s user >/dev/null; then
+        printf '[fail] %s — claude mcp remove failed; registration left as is\n' "$name" >&2
+        failed=$((failed + 1))
+        continue
+      fi
+      if claude mcp add-json --scope user "$name" "$spec" >/dev/null; then
+        printf '[ ok ] %s — re-registered (live spec differed from manifest)\n' "$name"
+        updated=$((updated + 1))
+        _warn_dependencies "$name" "$spec"
+      else
+        printf '[fail] %s — claude mcp add-json failed after removing the old registration\n' "$name" >&2
+        failed=$((failed + 1))
+      fi
+      continue ;;
+  esac
+
+  # state is "missing": the server is not registered in the user scope at all.
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ claude mcp add-json --scope user %s %s\n' "$name" "$spec"
+    added=$((added + 1))
+    _warn_dependencies "$name" "$spec"
+    continue
+  fi
+  if claude mcp add-json --scope user "$name" "$spec" >/dev/null; then
+    printf '[ ok ] %s — registered\n' "$name"
+    added=$((added + 1))
+    _warn_dependencies "$name" "$spec"
+  else
+    printf '[fail] %s — claude mcp add-json failed\n' "$name" >&2
+    failed=$((failed + 1))
+  fi
+done <"$MANIFEST"
+
+verb="registered"
+[ "$DRY_RUN" = 1 ] && verb="would register"
+printf 'install-claude-mcp: %d %s, %d %s, %d already present, %d failed, %d warnings\n' \
+  "$added" "$verb" "$updated" "$([ "$DRY_RUN" = 1 ] && printf 'would refresh' || printf 'refreshed on drift')" \
+  "$present" "$failed" "$warned"
+[ "$failed" -eq 0 ]

@@ -129,10 +129,14 @@ def write_manifest():
         "# skill-links: source<TAB>target. Source is a repo-relative skill DIRECTORY",
         "# (a folder containing SKILL.md), target is home-relative. Directories are",
         "# linked by link_apply_tree_manifest, separately from file links in links.tsv.",
+        "# Every skill is linked twice: ~/.agents/skills is read by OpenCode, Codex",
+        "# and other agentskills.io clients; ~/.claude/skills is read by Claude Code.",
         "# Regenerate after adding skills with: python3 scripts/sync-skills",
     ]
     for skill in skill_ids:
         lines.append(f"configs/agents/skills/{skill}\t~/.agents/skills/{skill}")
+    for skill in skill_ids:
+        lines.append(f"configs/agents/skills/{skill}\t~/.claude/skills/{skill}")
     MANIFEST.write_text("\n".join(lines) + "\n")
     return skill_ids
 

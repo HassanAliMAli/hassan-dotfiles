@@ -1,0 +1,21 @@
+# skills: upstream repositories vendored into configs/agents/skills/.
+# Columns: repo<TAB>branch<TAB>sparse-path<TAB>mode<TAB>exclude
+#   sparse-path  comma-separated paths for a sparse clone; "-" clones the root
+#   mode         dirs = every folder containing SKILL.md is a skill
+#                root = the repository root itself is one skill
+#   exclude      comma-separated paths inside a skill to drop after copying
+#                (demo/marketing media only; never a template the SKILL.md uses)
+# Vendored copies are committed, so a fresh machine needs no network.
+# Refresh with: python3 scripts/vendor-skills
+emilkowalski/skills	main	skills	dirs	-
+blader/humanizer	main	skills	dirs	-
+mvanhorn/last30days-skill	main	skills	dirs	assets
+cathrynlavery/diagram-design	main	skills	dirs	-
+Nutlope/hallmark	main	skills	dirs	-
+coreyhaines31/marketingskills	main	skills	dirs	-
+DietrichGebert/ponytail	main	.openclaw/skills	dirs	-
+Jakeschincariol/seed-skill	main	-	dirs	-
+senlindesign/taste-skill	main	-	root	docs
+pbakaus/impeccable	main	plugin	dirs	-
+D4Vinci/Scrapling	main	agent-skill	dirs	-
+Graphify-Labs/graphify	main	skills/graphify	dirs	-

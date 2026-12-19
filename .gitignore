@@ -5,3 +5,4 @@ secrets/*.key
 .serena/
 __pycache__/
 *.pyc
+.vendor-cache/

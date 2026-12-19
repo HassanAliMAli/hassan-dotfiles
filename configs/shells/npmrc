@@ -1,0 +1,10 @@
+; Managed by hassan-dotfiles. Seeded before the packages step and linked by the
+; links step, so `npm install -g` never needs sudo and lands on PATH.
+;
+; The prefix must be home-relative: a literal /home/<user> path would break on
+; another machine. npm expands ${HOME} in .npmrc values.
+prefix=${HOME}/.npm-global
+
+; npm 11 only runs install-time lifecycle scripts for packages listed here.
+; Claude Code needs its postinstall to finish installing.
+allow-scripts=@anthropic-ai/claude-code

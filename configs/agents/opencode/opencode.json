@@ -216,12 +216,7 @@
       "apex-brain": {
         "type": "local",
         "command": [
-          "uv",
-          "run",
-          "--project",
-          "/home/hassanalimali/Desktop/Second_Brain",
-          "apex-brain",
-          "mcp"
+          "apex-brain-mcp"
         ],
         "disabled": false
       }

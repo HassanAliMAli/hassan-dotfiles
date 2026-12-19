@@ -1,0 +1,9 @@
+# mcp-optional: MCP servers that need an API key before they are useful.
+# Columns: name<TAB>key-file<TAB>npm-package<TAB>env-var<TAB>extra-args
+# A row is registered only when its key file exists and is not empty, so a
+# machine without the key stays exactly as it is. Keys are read at run time by
+# the registered command; the key value is never written to ~/.claude.json.
+figma	~/.config/secrets/figma.key	figma-developer-mcp	FIGMA_API_KEY	--stdio
+firecrawl	~/.config/secrets/firecrawl.key	firecrawl-mcp	FIRECRAWL_API_KEY	-
+notion	~/.config/secrets/notion.key	@notionhq/notion-mcp-server	NOTION_TOKEN	-
+perplexity	~/.config/secrets/perplexity.key	perplexity-mcp	PERPLEXITY_API_KEY	-

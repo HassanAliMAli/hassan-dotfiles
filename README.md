@@ -12,8 +12,10 @@ A personal, manifest-driven setup for an Ubuntu development machine. It brings t
 | Development tools | Git, ripgrep, fd-find, bat, eza, Node.js, Python, GitHub CLI, pnpm, Wrangler and uv |
 | Coding agents | Claude Code, Codex, OpenCode, Qwen Code, Command Code, MiMo Code, Gemini CLI and Antigravity CLI |
 | Provider profiles | Token Harbor, Openference, OpenRouter, HCN Sec and TokenRouter, plus commands to return supported agents to official login |
-| MCP tooling | Context7, Playwright, Chrome DevTools, Serena, Brave Search and GitHub MCP servers |
-| Agent skills | 32 vendored skills (Cloudflare, design and UI, OpenUI, REA) linked into `~/.agents/skills` |
+| MCP tooling | Context7, Playwright, Chrome DevTools, Serena, Brave Search and GitHub MCP servers; the shared-memory `apex-brain` server; Figma, Firecrawl, Notion and Perplexity when their keys exist |
+| Claude Code plugins | `superpowers@claude-plugins-official`, installed from its marketplace |
+| Agent skills | 134 vendored skills linked into `~/.agents/skills` and `~/.claude/skills` |
+| Agent knowledge | Design, code, security and launch defaults every agent reads from `~/.config/hdf/knowledge/` |
 | Interface | `hdf`, an interactive terminal menu for common setup and provider operations |
 | Remote machine | `oracle`, one command to start, stop and restart the Oracle VM's desktop, terminal and ledger |
 
@@ -37,6 +39,9 @@ bash bootstrap.sh --packages --no-update
 
 # Apply configuration links and available MCP shims
 bash bootstrap.sh --links
+
+# Register Claude Code's MCP servers: the always-on set, then key-gated ones
+bash bootstrap.sh --mcp
 
 # Install, enable and health-check the Claude Desktop proxy
 bash bootstrap.sh --services
@@ -81,27 +86,36 @@ Use `openference.key`, `tokenharbor.key`, `codecraf.key` (HCN Sec), and `tokenro
 ## Agent skills
 
 Skills are reusable instruction bundles that agents load on demand. OpenCode,
-Codex and other agents that follow the `agentskills.io` layout all read
-`~/.agents/skills`, so this repo keeps one copy there and links it out.
+Codex and other agents that follow the `agentskills.io` layout read
+`~/.agents/skills`; Claude Code reads `~/.claude/skills`. This repo keeps one
+copy of each skill and links it into **both** directories.
 
 Tracked copies live in `configs/agents/skills/<id>/`, and
-[manifest/skill-links.tsv](manifest/skill-links.tsv) maps each one to
-`~/.agents/skills/<id>`. The bootstrap links them as **directories** through
+[manifest/skill-links.tsv](manifest/skill-links.tsv) maps each one to both
+targets. The bootstrap links them as **directories** through
 `link_apply_tree_manifest`, which is deliberately separate from the file-only
 `links.tsv`: a skill is a folder of `SKILL.md`, references, scripts and data, and
 it has to stay one directory. An existing real directory at the target is moved
 aside to a timestamped backup, never merged, so the repo copy always wins.
 
 ```bash
-bash bootstrap.sh --links          # link files and skills
+bash bootstrap.sh --links                 # link files, skills (both dirs) and knowledge
 python3 scripts/sync-skills --check       # report drift between repo and live
 python3 scripts/sync-skills --from-home   # vendor live skills into the repo
+python3 scripts/vendor-skills             # refresh from manifest/skills.tsv
 ```
 
-Add a skill with the skills CLI, then vendor it. Run the install from a throwaway
-directory so the CLI's `skills-lock.json` does not land in a real project, and let
-`sync-skills` do the copying: it skips skills that are already linked and only
-vendors genuinely new installs.
+Skills arrive two ways, and both are recorded in `.skill-lock.json`:
+
+1. **`manifest/skills.tsv`** — 12 upstream repositories cloned by
+   `scripts/vendor-skills`. Each row says which subfolder holds the skills and
+   which demo/marketing folders to drop (`taste-skill/docs`, `last30days/assets`).
+   To add one, add a row and run `python3 scripts/vendor-skills`, then commit.
+2. **The skills CLI** — `npx skills add ...` installs into `~/.agents/skills`, and
+   `scripts/sync-skills --from-home` vendors those. Run the install from a
+   throwaway directory so the CLI's `skills-lock.json` does not land in a real
+   project; `sync-skills` skips skills that are already linked and only vendors
+   genuinely new installs.
 
 ```bash
 cd "$(mktemp -d)"
@@ -110,6 +124,23 @@ python3 "$OLDPWD/scripts/sync-skills" --from-home   # vendoring + manifest
 cd "$OLDPWD" && bash bootstrap.sh --links
 ```
 
+### Agent knowledge pack
+
+`configs/knowledge/` holds the defaults every agent should apply without being
+asked: design and code decisions, launch/login/design checklists, ready prompts,
+and the MCPs that need a key. `manifest/links.tsv` links them to
+`~/.config/hdf/knowledge/`, and the global instruction files
+(`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, all tracked
+here) point at that one path.
+
+| File | What it is |
+| --- | --- |
+| `AGENTS.md` | Entry point: authority order, global defaults, where skills/MCPs live |
+| `decisions.md` | Design, code, research, security and business defaults |
+| `playbook.md` | Pre-launch checks, auth audit, design and legal gates |
+| `prompts.md` | Copy-paste prompts for dashboards, motion, video, docs and business |
+| `MCP-MISSING.md` | Key-gated and CLI-only tooling, with exact commands |
+
 ### What a fresh machine gets
 
 `bootstrap.sh` installs every MCP server and links every skill with no extra
@@ -117,16 +148,34 @@ step, because both are declared in the repo:
 
 | What | Declared in | Installed by |
 | --- | --- | --- |
-| MCP servers | `manifest/packages.tsv` (`context7-mcp`, `playwright-mcp`, `chrome-devtools-mcp`, `serena`, `brave-search-mcp-server`, `github-mcp-server`) | `scripts/install-mcp` / `scripts/install-github-mcp`, run by the packages step |
+| MCP server binaries | `manifest/packages.tsv` (`context7-mcp`, `playwright-mcp`, `chrome-devtools-mcp`, `serena`, `brave-search-mcp-server`, `github-mcp-server`) | `scripts/install-mcp` / `scripts/install-github-mcp`, run by the packages step |
+| MCP servers in Claude Code | `manifest/claude-mcp.tsv` | `scripts/install-claude-mcp`, run by the mcp step; `claude mcp add-json --scope user` for each row, skipped when already registered |
+| Key-gated MCP servers | `manifest/mcp-optional.tsv` + `manifest/secrets.tsv` | `scripts/install-mcp-optional`, run by the mcp step; a server whose key file is missing is skipped |
+| Claude Code plugins | `manifest/claude-plugins.tsv` | `scripts/install-claude-plugins`, run by the mcp step; adds the marketplace and installs each plugin, skipped when already installed |
 | MCP binaries on `PATH` | `manifest/shims.tsv` | the shims step |
-| Skills (32) | `manifest/skill-links.tsv` + `configs/agents/skills/` | the links step (vendored, so no network needed) |
+| Skills (134) | `manifest/skill-links.tsv` + `configs/agents/skills/` | the links step (vendored, so no network needed), into `~/.agents/skills` and `~/.claude/skills` |
+| Agent knowledge | `configs/knowledge/` + `manifest/links.tsv` | the links step |
 | Agent configs | `manifest/links.tsv` | the links step |
 
-Dependencies are ordered so this works from a bare machine: `nodejs`, `curl` and
-`uv` come before the MCP packages that need them, and packages run before shims
-and links. Two things still need your input, and bootstrap reports them rather
-than inventing them: API keys (`manifest/secrets.tsv`, e.g. the Brave key that
-`brave-search` reads via `BRAVE_API_KEY_FILE`) and provider logins.
+Dependencies are ordered so this works from a bare machine: the packages step
+first links `configs/shells/npmrc` to `~/.npmrc`, so `npm install -g` writes to
+`~/.npm-global` instead of asking for `sudo`, and adds both `~/.npm-global/bin`
+and `~/.local/bin` to `PATH` for the rest of the run. `nodejs` is installed from
+NodeSource because Ubuntu's package ships `node` without `npm`. Packages run
+before shims and links.
+
+Three things still need your input, and bootstrap reports them rather than
+inventing them: API keys (`manifest/secrets.tsv`, e.g. the Brave key that
+`brave-search` reads via `BRAVE_API_KEY_FILE`), provider logins, and the shared
+memory checkout. `apex-brain` runs through the `apex-brain-mcp` shim, which
+starts the server from `~/Desktop/Second_Brain` (override with
+`APEX_BRAIN_PROJECT`); that repository is private, so clone it before relying
+on the shared memory. Without it the other agents still work and that one
+server reports a clear error instead of starting.
+
+`bootstrap.sh` with no flags does not run the providers step. Run
+`bootstrap.sh --providers` (or pick it in `hdf`) once your provider keys exist;
+it writes `~/.config/hdf/providers.map` and the `provider-switch` wiring.
 
 Nothing downloads a skill at bootstrap time. The skills are committed, so a fresh
 machine gets exactly the versions in this repo even offline. To pull updates,
@@ -137,13 +186,23 @@ from a temporary directory keeps that artefact out of your projects. Commit the
 vendored skill, `manifest/skill-links.tsv` and `.skill-lock.json` so a fresh
 machine gets the same skills with no network access.
 
-Currently vendored (32): Cloudflare (agents SDK, Workers, Durable Objects,
-Sandbox, K2, Basin, Cloudflare One, Email, Turnstile, `cf` CLI, Wrangler), design
-and UI (`design`, `design-system`, `ui-styling`, `ui-ux-pro-max`, `brand`,
-`banner-design`, `slides`, `awesome-design-md`), OpenUI, and
-reverse-engineering (`REA`). Some of these skills ship supporting scripts and are
-large (`ui-styling` and `ui-ux-pro-max` are several MB each because they bundle
-fonts and data; `awesome-design-md` bundles 71 brand `DESIGN.md` files).
+Currently vendored (134):
+
+| Group | Count | Skills |
+| --- | --- | --- |
+| Cloudflare | 22 | Workers, Durable Objects, Sandbox, K2, Basin, Cloudflare One, Email, Turnstile, `cf` CLI, Wrangler, `agents-sdk` |
+| Design and UI | 8 | `design`, `design-system`, `ui-styling`, `ui-ux-pro-max`, `brand`, `banner-design`, `slides`, `awesome-design-md` |
+| Motion and interaction | 23 | `apple-design`, `emil-design-eng`, `animate`, `gestures`, `choreograph`, `improve-animations`, `write-swift` … (emilkowalski/skills) |
+| Marketing | 53 | `cro`, `seo-audit`, `copywriting`, `pricing`, `paywalls`, `cold-email`, `launch`, `marketing-council` … |
+| Fundraising | 11 | `seed-deck`, `seed-investors`, `seed-model`, `seed-closer` … |
+| Code discipline | 7 | `ponytail`, `ponytail-review`, `ponytail-debt`, `ponytail-task-to-pr` … |
+| Craft | 10 | `taste-skill`, `impeccable`, `hallmark`, `humanizer`, `diagram-design`, `last30days`, `scrapling`, `graphify`, `openui`, `reverse-engineer-anything` |
+
+Some skills ship supporting scripts and are large (`ui-styling` and
+`ui-ux-pro-max` bundle fonts and data; `awesome-design-md` bundles 71 brand
+`DESIGN.md` files; `diagram-design` bundles its diagram templates). Demo and
+marketing media that a `SKILL.md` never loads is not vendored — `taste-skill/docs`
+and `last30days/assets` are dropped, as declared in `manifest/skills.tsv`.
 
 Vendored skills are third-party work and keep their upstream licenses; see
 [configs/agents/skills/PROVENANCE.md](configs/agents/skills/PROVENANCE.md) for the
@@ -451,10 +510,11 @@ This service supports the existing Token Harbor Desktop profile; it is not a gen
 bin/        Terminal menu
 bootstrap.sh  Setup entry point
 configs/    Shell, terminal, agent and provider configurations
+configs/knowledge/  Design, code and launch defaults every agent reads
 lib/        Bootstrap helpers
-manifest/   Packages, links, shims and expected secret paths
+manifest/   Packages, links, shims, skills and expected secret paths
 providers/  Provider catalog and saved agent selections
-scripts/    Provider, Codex rendering and MCP installation tools
+scripts/    Provider, Codex rendering, skill vendoring and MCP installation tools
 docs/       Design documents and implementation plans
 secrets/    Secret-handling guidance; keep actual keys outside the repository
 ```

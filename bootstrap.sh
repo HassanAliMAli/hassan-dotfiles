@@ -18,6 +18,7 @@ SKIP=''          # comma-separated package deny-list
 RUN_PACKAGES=0   # subset: run only the packages step
 RUN_LINKS=0      # subset: run only the links step
 RUN_PROVIDERS=0  # subset: run only the providers step
+RUN_MCP=0        # subset: run only the MCP registration step
 RUN_SERVICES=0   # subset: run only the user-service step
 RUN_ORACLE=0     # subset: run only the Oracle VM config step
 RUN_ALL=1        # default: everything except providers
@@ -49,6 +50,7 @@ Options:
   --packages       Run only the packages step
   --links          Run only the links step
   --providers      Run only the providers step
+  --mcp            Run only the MCP registration step (Claude servers, all + key-gated)
   --services       Run only the Claude Desktop proxy service step
   --oracle         Write the Oracle VM config and check reachability
   --all            Run everything except providers (default)
@@ -75,6 +77,7 @@ while [ "$#" -gt 0 ]; do
     --packages)   RUN_PACKAGES=1; RUN_ALL=0 ;;
     --links)      RUN_LINKS=1; RUN_ALL=0 ;;
     --providers)  RUN_PROVIDERS=1; RUN_ALL=0 ;;
+    --mcp)        RUN_MCP=1; RUN_ALL=0 ;;
     --services)   RUN_SERVICES=1; RUN_ALL=0 ;;
     --oracle)     RUN_ORACLE=1; RUN_ALL=0 ;;
     --all)        RUN_ALL=1 ;;
@@ -98,6 +101,30 @@ step_os() {
   else
     log_warn "Cannot detect operating system"
   fi
+}
+
+step_npm_prefix() {
+  # The packages step runs `npm install -g`, which writes to npm's prefix. The
+  # default prefix is /usr, so without this an unprivileged run fails. Link the
+  # tracked .npmrc before packages; the links step later sees it is correct and
+  # reports "ok" instead of replacing it.
+  local src="$REPO_ROOT/configs/shells/npmrc"
+  if [ ! -f "$src" ]; then
+    log_err "missing $src; npm install -g would need sudo"
+    return 1
+  fi
+  link_apply "$src" "$HOME/.npmrc" || return 1
+  # Make the prefix reachable in this session too: the agent CLIs installed
+  # below are called later in this same run (the MCP registration step).
+  case ":$PATH:" in
+    *":$HOME/.npm-global/bin:"*) ;;
+    *) PATH="$HOME/.npm-global/bin:$PATH" ;;
+  esac
+  case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) PATH="$HOME/.local/bin:$PATH" ;;
+  esac
+  export PATH
 }
 
 step_packages() {
@@ -179,6 +206,44 @@ step_links() {
   LINK_OK=$((files_ok + LINK_OK))
   LINK_FAILED=$((files_failed + LINK_FAILED))
 
+  return "$failed"
+}
+
+step_mcp() {
+  # Three registrations, all idempotent: the always-on servers every machine
+  # needs, the key-gated ones that only exist once their key file does, and the
+  # Claude plugins the tracked settings.json already enables.
+  local script="$REPO_ROOT/scripts/install-claude-mcp"
+  local optional="$REPO_ROOT/scripts/install-mcp-optional"
+  local plugins="$REPO_ROOT/scripts/install-claude-plugins"
+  local failed=0
+  if [ ! -x "$script" ]; then
+    log_err "missing executable: $script"
+    return 1
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    "$script" --dry-run || failed=1
+  else
+    "$script" || failed=1
+  fi
+  if [ ! -x "$optional" ]; then
+    log_err "missing executable: $optional"
+    return 1
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    "$optional" --dry-run || failed=1
+  else
+    "$optional" || failed=1
+  fi
+  if [ ! -x "$plugins" ]; then
+    log_err "missing executable: $plugins"
+    return 1
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    "$plugins" --dry-run || failed=1
+  else
+    "$plugins" || failed=1
+  fi
   return "$failed"
 }
 
@@ -315,16 +380,22 @@ main() {
     step_os
   fi
   if [ "$RUN_ALL" = 1 ] || [ "$RUN_PACKAGES" = 1 ]; then
+    step_npm_prefix || failed=1
     step_packages || failed=1
   fi
   if [ "$RUN_ALL" = 1 ]; then
     step_secrets || failed=1
   fi
   # Shims are part of linking: `--links` alone must be enough to expose the
-  # MCP binaries on a fresh machine.
+  # MCP binaries on a fresh machine. Links run first because a shim target can
+  # itself be a linked repo file (apex-brain-mcp under ~/.config/hdf), and a
+  # shim created before its target exists would point at nothing.
   if [ "$RUN_ALL" = 1 ] || [ "$RUN_LINKS" = 1 ]; then
-    step_shims || failed=1
     step_links || failed=1
+    step_shims || failed=1
+  fi
+  if [ "$RUN_ALL" = 1 ] || [ "$RUN_MCP" = 1 ]; then
+    step_mcp || failed=1
   fi
   if [ "$RUN_ALL" = 1 ] || [ "$RUN_PROVIDERS" = 1 ]; then
     step_render || failed=1

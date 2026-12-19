@@ -1,0 +1,26 @@
+#!/bin/sh
+# Start the shared-memory MCP server from the Second Brain checkout.
+#
+# One bare name so every agent config can say `apex-brain-mcp` instead of a
+# literal /home/<user> path, which Gemini CLI does not expand in args.
+# The checkout is a separate (private) repository and is not installed here.
+set -eu
+
+project="${APEX_BRAIN_PROJECT:-$HOME/Desktop/Second_Brain}"
+if [ ! -d "$project" ]; then
+  printf 'apex-brain-mcp: no Second Brain checkout at %s\n' "$project" >&2
+  printf 'apex-brain-mcp: clone it there, or set APEX_BRAIN_PROJECT to its path\n' >&2
+  exit 1
+fi
+
+uv_bin="${UV:-uv}"
+if ! command -v "$uv_bin" >/dev/null 2>&1; then
+  if [ -x "$HOME/.local/bin/uv" ]; then
+    uv_bin="$HOME/.local/bin/uv"
+  else
+    printf 'apex-brain-mcp: uv not found; run bootstrap.sh --packages\n' >&2
+    exit 1
+  fi
+fi
+
+exec "$uv_bin" run --project "$project" apex-brain mcp
