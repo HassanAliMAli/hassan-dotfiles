@@ -104,4 +104,4 @@ hai jahan tum ne chhora. Summary ke baghair agla agent andhere mein hoga.
 Runbook: `~/Desktop/Second_Brain/99 System/Runbook.md`.
 
 ---
-Agent Pack: read ~/.config/hdf/knowledge/AGENTS.md (entry), rules.md (best practices master), decisions.md (defaults), playbook.md (checklists), prompts.md, prompts-pack.md (76 master prompts), MCP-MISSING.md. Apply without being asked; 137 skills fetched from upstream into ~/.agents/skills and ~/.claude/skills.
+Agent Pack: read ~/.config/hdf/knowledge/AGENTS.md (entry), global-rules.md (universal one-liners), rules.md (best practices master), decisions.md (defaults), playbook.md (checklists), prompts.md, prompts-pack.md (76 master prompts), MCP-MISSING.md. Apply without being asked; 137 skills fetched from upstream into ~/.agents/skills and ~/.claude/skills.

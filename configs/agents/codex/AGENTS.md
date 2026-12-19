@@ -117,6 +117,7 @@ ye parho aur apply karo:
 5. `~/.config/hdf/knowledge/MCP-MISSING.md` — jo MCPs key ke baghair install nahi hue.
 6. `~/.config/hdf/knowledge/rules.md` — **best practices master** (design/code/security/legal/video/SEO). Har kaam se pehle.
 7. `~/.config/hdf/knowledge/prompts-pack.md` — 76 ready master prompts (dashboard, video, design, docs, SEO).
+8. `~/.config/hdf/knowledge/global-rules.md` — **universal one-liners** (Android/Windows/Linux/web/backend/CLI/data-trading), P0–P3. Project rules is se upar.
 
 **Kab parho:** har naye task ke shuru mein `AGENTS.md`; UI/code likhne se pehle `decisions.md`;
 ship karne se pehle `playbook.md`. Ye user ki apni chat (44 Instagram reels) se banaya gaya hai —

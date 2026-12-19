@@ -74,6 +74,7 @@ configs/knowledge/prompts.md	~/.config/hdf/knowledge/prompts.md
 configs/knowledge/MCP-MISSING.md	~/.config/hdf/knowledge/MCP-MISSING.md
 configs/knowledge/rules.md	~/.config/hdf/knowledge/rules.md
 configs/knowledge/prompts-pack.md	~/.config/hdf/knowledge/prompts-pack.md
+configs/knowledge/global-rules.md	~/.config/hdf/knowledge/global-rules.md
 
 # Shared-memory MCP shim target: a bare name every agent config can call, and
 # the file the apex-brain-mcp shim in ~/.local/bin points at.
