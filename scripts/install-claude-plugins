@@ -73,6 +73,10 @@ while IFS=$'\t' read -r market source plugin || [ -n "$market" ]; do
       printf '+ claude plugin marketplace update %s && claude plugin update %s\n' \
         "$market" "$plugin_id"
       printf '[ ok ] %s — already installed (would update)\n' "$plugin_id"
+    elif ! claude plugin marketplace update "$market" >/dev/null 2>&1; then
+      # A stale catalog hides a new release, so the update below would report
+      # "up to date" for a version that is not. Say so instead of lying.
+      printf '[warn] %s — marketplace refresh failed; plugin not updated\n' "$plugin_id" >&2
     elif claude plugin update "$plugin_id" --json >/dev/null 2>&1; then
       printf '[ ok ] %s — up to date\n' "$plugin_id"
     else
