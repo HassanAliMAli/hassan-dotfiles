@@ -32,11 +32,11 @@ opencode	command -v opencode || test -x "$HOME/.opencode/bin/opencode"	curl -fsS
 qwen	command -v qwen || test -x "$HOME/.local/bin/qwen"	curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash	-	custom	-
 commandcode	command -v commandcode	npm install -g command-code@latest	npm install -g command-code@latest	npm-global	-
 mimo	command -v mimo || test -x "$HOME/.mimocode/bin/mimo"	curl -fsSL https://mimo.xiaomi.com/install | bash	-	custom	-
-context7-mcp	test -x "$HOME/.local/share/apex-ai/npm/node_modules/.bin/context7-mcp"	bash "$REPO_ROOT/scripts/install-mcp"	-	custom	-
-playwright-mcp	test -x "$HOME/.local/share/apex-ai/npm/node_modules/.bin/playwright-mcp"	bash "$REPO_ROOT/scripts/install-mcp"	-	custom	-
-chrome-devtools-mcp	test -x "$HOME/.local/share/apex-ai/npm/node_modules/.bin/chrome-devtools-mcp"	bash "$REPO_ROOT/scripts/install-mcp"	-	custom	-
-serena	test -x "$HOME/.local/share/apex-ai/bin/serena"	bash "$REPO_ROOT/scripts/install-mcp"	-	custom	-
+context7-mcp	test -x "$HOME/.local/share/apex-ai/npm/node_modules/.bin/context7-mcp"	bash "$REPO_ROOT/scripts/install-mcp"	bash "$REPO_ROOT/scripts/install-mcp"	custom	bash "$REPO_ROOT/scripts/mcp-stale" context7-mcp
+playwright-mcp	test -x "$HOME/.local/share/apex-ai/npm/node_modules/.bin/playwright-mcp"	bash "$REPO_ROOT/scripts/install-mcp"	bash "$REPO_ROOT/scripts/install-mcp"	custom	bash "$REPO_ROOT/scripts/mcp-stale" playwright-mcp
+chrome-devtools-mcp	test -x "$HOME/.local/share/apex-ai/npm/node_modules/.bin/chrome-devtools-mcp"	bash "$REPO_ROOT/scripts/install-mcp"	bash "$REPO_ROOT/scripts/install-mcp"	custom	bash "$REPO_ROOT/scripts/mcp-stale" chrome-devtools-mcp
+serena	test -x "$HOME/.local/share/apex-ai/bin/serena"	bash "$REPO_ROOT/scripts/install-mcp"	bash "$REPO_ROOT/scripts/install-mcp"	custom	bash "$REPO_ROOT/scripts/mcp-stale" serena
 brave-search-mcp-server	command -v brave-search-mcp-server	npm install -g @brave/brave-search-mcp-server@latest	npm install -g @brave/brave-search-mcp-server@latest	npm-global	-
-github-mcp-server	command -v github-mcp-server || test -x "$HOME/.local/bin/github-mcp-server"	bash "$REPO_ROOT/scripts/install-github-mcp"	-	custom	-
+github-mcp-server	command -v github-mcp-server || test -x "$HOME/.local/bin/github-mcp-server"	bash "$REPO_ROOT/scripts/install-github-mcp"	bash "$REPO_ROOT/scripts/install-github-mcp"	custom	bash "$REPO_ROOT/scripts/mcp-stale" github-mcp-server
 pipx	command -v pipx	sudo apt-get install -y pipx	-	apt	-
 litellm	test -x "$HOME/.local/bin/litellm"	pipx install --force 'litellm[proxy]'	pipx install --force 'litellm[proxy]'	custom	pipx runpip litellm list --outdated 2>/dev/null | grep -q '^litellm ' || ! pipx runpip litellm show meteorjson >/dev/null 2>&1
