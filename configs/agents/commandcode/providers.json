@@ -69,6 +69,17 @@
           "contextWindow": 198000
         }
       }
+    },
+    "orcarouter": {
+      "name": "OrcaRouter",
+      "baseURL": "https://api.orcarouter.ai/v1",
+      "apiKey": "!cat ~/.config/secrets/orcarouter.key",
+      "models": {
+        "deepseek/deepseek-v4.1-flash-1214-free": {
+          "name": "deepseek/deepseek-v4.1-flash-1214-free",
+          "contextWindow": 1048576
+        }
+      }
     }
   }
 }

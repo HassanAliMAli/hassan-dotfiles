@@ -99,6 +99,12 @@ configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-opencode
 configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-qwen
 configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-commandcode
 configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-mimo
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-claude
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-codex
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-opencode
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-qwen
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-commandcode
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-mimo
 configs/provider-switch/bin/official-agents	~/.local/bin/default-claude
 configs/provider-switch/bin/official-agents	~/.local/bin/default-codex
 configs/provider-switch/bin/official-agents	~/.local/bin/default-opencode
