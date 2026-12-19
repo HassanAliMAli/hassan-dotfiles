@@ -34,7 +34,10 @@ bash bootstrap.sh --dry-run --no-update
 A full run first fast-forwards the checkout to the latest `main` (`--no-pull`
 skips that), then fetches the latest third-party content: skills from their
 upstream repositories, MCP servers at `latest`, the newest Claude plugins and the
-newest LiteLLM release. Nothing third-party is pinned in this repository.
+newest LiteLLM release. Third-party packages are installed unpinned, so each run follows
+upstream rather than freezing whatever was current when the repo was written. One tracked
+exception remains: `configs/nushell/data/lazyvim-keymaps.json`, a snapshot of the LazyVim
+keymap reference (see the source note in `configs/nushell/autoload/commands.nu`).
 
 Review the [package](manifest/packages.tsv), [link](manifest/links.tsv), [upstream skill](manifest/skills.tsv), [shim](manifest/shims.tsv) and [secret](manifest/secrets.tsv) manifests. Then choose the steps you need:
 
@@ -157,7 +160,7 @@ step, because both are declared in the repo:
 
 | What | Declared in | Installed by |
 | --- | --- | --- |
-| MCP server binaries | `manifest/packages.tsv` (`context7-mcp`, `playwright-mcp`, `chrome-devtools-mcp`, `serena`, `brave-search-mcp-server`, `github-mcp-server`) | `scripts/install-mcp` / `scripts/install-github-mcp`, run by the packages step; every server is installed at `latest` |
+| MCP server binaries | `manifest/packages.tsv` (`context7-mcp`, `playwright-mcp`, `chrome-devtools-mcp`, `serena`, `brave-search-mcp-server`, `github-mcp-server`) | `scripts/install-mcp` / `scripts/install-github-mcp`, run by the packages step; installed at `latest` and re-run when `scripts/mcp-stale` sees a newer upstream release |
 | MCP servers in Claude Code | `manifest/claude-mcp.tsv` | `scripts/install-claude-mcp`, run by the mcp step; `claude mcp add-json --scope user` for each row, skipped when already registered |
 | Key-gated MCP servers | `manifest/mcp-optional.tsv` + `manifest/secrets.tsv` | `scripts/install-mcp-optional`, run by the mcp step; a server whose key file is missing is skipped |
 | Claude Code plugins | `manifest/claude-plugins.tsv` | `scripts/install-claude-plugins`, run by the mcp step; adds or refreshes the marketplace, installs each plugin and updates it to the latest published version |
