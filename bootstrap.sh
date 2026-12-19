@@ -22,6 +22,7 @@ RUN_MCP=0        # subset: run only the MCP registration step
 RUN_SERVICES=0   # subset: run only the user-service step
 RUN_ORACLE=0     # subset: run only the Oracle VM config step
 RUN_SKILLS=0     # subset: run only the skills fetch step
+RUN_SECRETS=0    # subset: run only the secrets migration step
 RUN_ALL=1        # default: everything except providers
 PULL=0           # 1 => fast-forward this checkout to origin before anything else
 NO_PULL=0        # 1 => never try to update the checkout
@@ -56,6 +57,7 @@ Options:
   --mcp            Run only the MCP registration step (Claude servers, all + key-gated)
   --services       Run only the LiteLLM proxy user-service step
   --skills         Run only the agent-skills fetch step
+  --secrets        Run only the key-file migration step
   --oracle         Write the Oracle VM config and check reachability
   --pull           Fast-forward this checkout from origin before running
   --no-pull        Never try to update this checkout
@@ -86,6 +88,7 @@ while [ "$#" -gt 0 ]; do
     --mcp)        RUN_MCP=1; RUN_ALL=0 ;;
     --services)   RUN_SERVICES=1; RUN_ALL=0 ;;
     --skills)     RUN_SKILLS=1; RUN_ALL=0 ;;
+    --secrets)    RUN_SECRETS=1; RUN_ALL=0 ;;
     --oracle)     RUN_ORACLE=1; RUN_ALL=0 ;;
     --pull)       PULL=1 ;;
     --no-pull)    NO_PULL=1 ;;
@@ -462,7 +465,7 @@ main() {
     step_npm_prefix || failed=1
     step_packages || failed=1
   fi
-  if [ "$RUN_ALL" = 1 ]; then
+  if [ "$RUN_ALL" = 1 ] || [ "$RUN_SECRETS" = 1 ]; then
     step_secrets || failed=1
   fi
   # Shims are part of linking: `--links` alone must be enough to expose the
