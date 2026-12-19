@@ -43,7 +43,7 @@ CONTEXT_MIN = 1024
 CONTEXT_MAX = 10_000_000
 
 REQUIRED_FIELDS = {"name", "openai_base_url", "key_file", "env_key", "model", "context"}
-OPTIONAL_FIELDS = {"anthropic_base_url", "claude_model"}
+OPTIONAL_FIELDS = {"anthropic_base_url", "claude_model", "claude_key_file"}
 ALLOWED_FIELDS = REQUIRED_FIELDS | OPTIONAL_FIELDS
 
 DEFAULT_HEADER = (
@@ -122,6 +122,17 @@ def validate_provider(provider_id: str, spec: dict) -> dict:
         if not isinstance(claude_model, str) or not MODEL_RE.match(claude_model):
             raise ProviderError(f"{provider_id}: claude_model must be a non-empty model id")
         normalized["claude_model"] = claude_model
+
+    if "claude_key_file" in spec:
+        claude_key_file = spec["claude_key_file"]
+        if (
+            not isinstance(claude_key_file, str)
+            or not KEY_FILE_RE.match(claude_key_file)
+            or "/" in claude_key_file
+            or "\\" in claude_key_file
+        ):
+            raise ProviderError(f"{provider_id}: claude_key_file must be a bare file name")
+        normalized["claude_key_file"] = claude_key_file
 
     context = spec["context"]
     if isinstance(context, bool) or not isinstance(context, int) or not (
@@ -257,6 +268,10 @@ def render_catalog(providers: dict[str, dict], path: Path | None = None) -> str:
         lines.append(f"model = {json.dumps(spec['model'], ensure_ascii=False)}")
         if "claude_model" in spec:
             lines.append(f"claude_model = {json.dumps(spec['claude_model'], ensure_ascii=False)}")
+        if "claude_key_file" in spec:
+            lines.append(
+                f"claude_key_file = {json.dumps(spec['claude_key_file'], ensure_ascii=False)}"
+            )
         lines.append(f"context = {spec['context']}")
         blocks.append("\n".join(lines))
     header = _catalog_header(path)

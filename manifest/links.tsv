@@ -18,8 +18,10 @@ configs/starship/starship.toml	~/.config/starship.toml
 configs/tokenharbor/env.sh	~/.config/tokenharbor/env.sh
 configs/tokenharbor/key-helper.sh	~/.config/tokenharbor/key-helper.sh
 configs/tokenharbor/claude-settings.json	~/.config/tokenharbor/claude-settings.json
-configs/tokenharbor/claude-proxy.py	~/.config/tokenharbor/claude-proxy.py
-configs/tokenharbor/tokenharbor-claude-proxy.service	~/.config/systemd/user/tokenharbor-claude-proxy.service
+configs/litellm/config.yaml	~/.config/litellm/config.yaml
+configs/litellm/run-proxy.sh	~/.config/litellm/run-proxy.sh
+configs/litellm/key-helper.sh	~/.config/litellm/key-helper.sh
+configs/litellm/litellm-proxy.service	~/.config/systemd/user/litellm-proxy.service
 configs/tokenharbor/bin/th-claude	~/.local/bin/th-claude
 configs/tokenharbor/bin/th-codex	~/.local/bin/th-codex
 configs/tokenharbor/bin/th-commandcode	~/.local/bin/th-commandcode
@@ -94,6 +96,7 @@ configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-opencode
 configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-qwen
 configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-commandcode
 configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-mimo
+configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-claude
 configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-codex
 configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-opencode
 configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-qwen

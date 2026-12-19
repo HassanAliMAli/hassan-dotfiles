@@ -68,6 +68,15 @@ def key_name(spec, provider):
     return spec.get("key_file", provider + ".key")
 
 
+def claude_key_name(spec, provider):
+    """The key Claude Code's apiKeyHelper must print.
+
+    When the provider is reached through a local proxy, the proxy's own token is
+    the credential; the upstream key stays upstream.
+    """
+    return spec.get("claude_key_file") or key_name(spec, provider)
+
+
 def qwen_entry(settings, provider, spec, model):
     """Add or refresh a Qwen model provider without selecting it."""
     model_providers = settings.setdefault("modelProviders", {})
@@ -320,6 +329,10 @@ def main():
     key = home / ".config" / "secrets" / key_name(spec, provider)
     if not add_mode and provider != "openai" and (not key.is_file() or not os.access(key, os.R_OK) or not key.read_text().strip()):
         raise ValueError(f"Missing or empty key: {key}")
+    if agent == "claude" and not add_mode and spec.get("claude_key_file"):
+        claude_key = home / ".config" / "secrets" / claude_key_name(spec, provider)
+        if not claude_key.is_file() or not os.access(claude_key, os.R_OK) or not claude_key.read_text().strip():
+            raise ValueError(f"Missing or empty key: {claude_key}")
     paths = {"claude": ".claude/settings.json", "codex": ".codex/config.toml", "qwen": ".qwen/settings.json", "mimo": ".config/mimocode/mimocode.json", "opencode": ".config/opencode/opencode.json", "commandcode": ".commandcode/config.json"}
     config = home / paths[agent]
     model = spec.get("claude_model", spec.get("model", "gpt-6.1-terra")) if agent == "claude" else spec.get("model", "gpt-6.1-terra")
@@ -337,7 +350,7 @@ def main():
         settings = json.loads(original)
         if not isinstance(settings, dict) or not isinstance(settings.get("env", {}), dict):
             raise ValueError("Claude settings must contain an env object")
-        settings["apiKeyHelper"] = 'cat "$HOME/.config/secrets/' + key_name(spec, provider) + '"'
+        settings["apiKeyHelper"] = 'cat "$HOME/.config/secrets/' + claude_key_name(spec, provider) + '"'
         env = settings.setdefault("env", {})
         env.update({"ANTHROPIC_BASE_URL": spec["anthropic_base_url"], "ANTHROPIC_MODEL": model,
                     "ANTHROPIC_DEFAULT_HAIKU_MODEL": model,

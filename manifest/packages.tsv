@@ -36,3 +36,5 @@ chrome-devtools-mcp	test -x "$HOME/.local/share/apex-ai/npm/node_modules/.bin/ch
 serena	test -x "$HOME/.local/share/apex-ai/bin/serena"	bash "$REPO_ROOT/scripts/install-mcp"	-	custom	-
 brave-search-mcp-server	command -v brave-search-mcp-server	npm install -g @brave/brave-search-mcp-server@latest	npm install -g @brave/brave-search-mcp-server@latest	npm-global	-
 github-mcp-server	command -v github-mcp-server || test -x "$HOME/.local/bin/github-mcp-server"	bash "$REPO_ROOT/scripts/install-github-mcp"	-	custom	-
+pipx	command -v pipx	sudo apt-get install -y pipx	-	apt	-
+litellm	test -x "$HOME/.local/bin/litellm"	pipx install --force litellm==1.112.1	pipx install --force litellm==1.112.1	custom	! pipx runpip litellm show litellm 2>/dev/null | grep -qx 'Version: 1.112.1'
