@@ -1,0 +1,34 @@
+#!/bin/sh
+# Start the Content Integrity MCP server (configs/content-integrity/server.py).
+#
+# One bare name so every agent config can say `content-integrity-mcp` instead of
+# a Python path with a version in it. The server needs the mcp SDK, which lives
+# in its own venv (~/.local/share/hdf/content-integrity-venv) created by
+# scripts/install-content-integrity-mcp — not in the system Python, which has
+# no mcp package at all.
+set -eu
+
+# Resolve the repo through the symlink this file is installed as, so the server
+# next to it is found wherever the checkout lives.
+self="$0"
+if command -v readlink >/dev/null 2>&1; then
+  resolved="$(readlink -f -- "$self" 2>/dev/null || true)"
+  [ -n "$resolved" ] && self="$resolved"
+fi
+server="$(dirname "$self")/server.py"
+if [ ! -f "$server" ]; then
+  printf 'content-integrity-mcp: server.py not found beside %s\n' "$self" >&2
+  printf 'content-integrity-mcp: run bootstrap.sh, choice 2 (links)\n' >&2
+  exit 1
+fi
+
+venv="${CONTENT_INTEGRITY_VENV:-$HOME/.local/share/hdf/content-integrity-venv}"
+python="$venv/bin/python"
+if [ ! -x "$python" ]; then
+  printf 'content-integrity-mcp: no venv at %s\n' "$venv" >&2
+  printf 'content-integrity-mcp: run bootstrap.sh, choice 3 (packages), or\n' >&2
+  printf 'content-integrity-mcp: scripts/install-content-integrity-mcp\n' >&2
+  exit 1
+fi
+
+exec "$python" "$server" "$@"

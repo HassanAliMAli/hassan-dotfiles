@@ -1,0 +1,16 @@
+
+. "$HOME/.local/bin/env"
+
+# Provider API keys from the generated map (scripts/providers sync).
+if [ -r "$HOME/.config/hdf/providers-env.sh" ]; then
+  . "$HOME/.config/hdf/providers-env.sh"
+fi
+
+# [Switched to CodeCraft API] The mwapi.dev ANTHROPIC_* exports previously here were
+# moved to ~/.claude/settings.mwapi.json (and shell backups *.bak.20261005_223620).
+# Restore for a session with:  claude --settings ~/.claude/settings.mwapi.json
+# Claude Code now reads ANTHROPIC_BASE_URL/ANTHROPIC_MODEL from ~/.claude/settings.json
+# and the key from ~/.config/secrets/codecraf.key via apiKeyHelper.
+# TongKhoKr Claude Code configuration (added by install script)
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+export CLAUDE_CODE_ATTRIBUTION_HEADER=0

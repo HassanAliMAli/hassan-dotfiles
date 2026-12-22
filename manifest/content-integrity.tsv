@@ -1,0 +1,36 @@
+# content-integrity: self-hosted plagiarism, paraphrase and AI-text detection
+# apps, prepared by scripts/install-content-integrity.
+#
+# Same columns as manifest/seo-stack.tsv (that script runs this one too, through
+# --manifest/--dir/--label):
+#   name      directory under ~/.local/share/hdf/content-integrity and the project name
+#   repo      owner/name on GitHub
+#   branch    branch to clone
+#   compose   compose file inside the repo (`-` = no compose; `up` says how to start)
+#   env       example file(s) to seed, `src=dst` pairs, comma-separated
+#   setenv    KEY=VALUE pairs written into the seeded .env; `KEY=@random` makes
+#             the script generate the value once and keep it
+#   port      host port the script probes after starting (`-` = no probe)
+#   autostart yes: started on every bootstrap; no: prepared, started by hand
+#   up        exact start command when there is no compose file
+#   note      one line shown by --status and in the generated README
+#
+# Ports avoid the SEO stack (3000-3040, 4005, 9000) and the native daemons
+# (4100 canonry, 7000 openserp, 1515 limelit, 8787 litellm). Every row is
+# autostart=no: these are full web services (three of them pull ML models on
+# first use), so a laptop should not start four of them on every bootstrap.
+# Start one with `scripts/install-content-integrity --up <name>`.
+#
+# What each one actually detects — none of them is Copyleaks or Turnitin:
+#   noplag    verbatim and near-verbatim reuse against a corpus you index
+#   plagcheck web-sourced verbatim plus a paraphrase classifier (needs a search backend)
+#   veritext  verbatim plus stylistic/AI signals, sealed reports, REST API and UI
+#   searxng   the private search backend plagcheck uses instead of rate-limited ddgs
+#
+# plagcheck's compose hardcodes 8000 (API) and 8501 (UI) — it has no port
+# variable, so it is prepared with a note rather than silently remapped. That
+# is why its `port` is 8000 and not a free port like the others.
+noplag	NoplagLabs/noplag-engine	main	docker-compose.yml	.env.example=.env	ENGINE_PORT=8100	8100	no	-	Verbatim/near-verbatim corpus matcher, REST API under /v1 (Apache-2.0)
+plagcheck	Ilyat9/semantic-plagiarism-detector	main	docker-compose.yml	-=.env	PLAGCHECK_SEARCH_BACKEND=searxng,PLAGCHECK_SEARXNG_URL=http://127.0.0.1:8180	8000	no	-	Web-sourced plagiarism + paraphrase classifier; fixed ports 8000 API, 8501 UI (MIT)
+veritext	pankajt25/veritext	main	-	-	-	8300	no	veritext-lite --host 127.0.0.1 --port 8300	Verbatim + AI signals, sealed reports, REST API; torch-free by default (no ~2.5 GB download); UI: streamlit run src/veritext/ui/app.py (MIT)
+searxng	searxng/searxng	master	container/docker-compose.yml	container/.env.example=container/.env	SEARXNG_PORT=8180,SEARXNG_SECRET=@random	8180	no	-	Private metasearch backend; free replacement for the ddgs rate limit (AGPL-3.0)

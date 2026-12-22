@@ -1,0 +1,302 @@
+#!/usr/bin/env bash
+# Install and start the native SEO daemons as systemd user units.
+#
+# Three tools in this repo are single binaries that also serve a local HTTP
+# dashboard (and, for two of them, an MCP server). Running them from a unit
+# keeps them on loopback, restarts them after a crash, and survives logout when
+# linger is on — instead of a `nohup` in some terminal that dies with it.
+#
+#   canonry-serve       127.0.0.1:4100   Canonry dashboard + API (config: ~/.canonry)
+#   limelit-llm-proxy   127.0.0.1:8899   mitmproxy addon: Limelit's provider calls -> LiteLLM
+#   limelit-serve       127.0.0.1:1515   Limelit dashboard + MCP (data: stack dir)
+#   openserp-serve      127.0.0.1:7000   OpenSERP API (consumed by @openserp/mcp)
+#
+# Limelit hardcodes api.anthropic.com / api.openai.com and has no base-URL
+# setting, so limelit-serve runs through `limelit-run` with HTTPS_PROXY pointed
+# at limelit-llm-proxy (Requires= in the unit starts the proxy with it). The
+# same proxy carries `limelit mcp` evaluations, which run in-process.
+#
+# The unit files are linked from configs/seo/systemd by the links step, exactly
+# like the LiteLLM unit; this script only seeds the per-machine state (Canonry's
+# config and API key, Limelit's limelit.yaml and database dir) and drives
+# systemctl. Idempotent: a unit that is already active is left running.
+#
+# A missing binary is a warning, not a failure: the packages step may not have
+# finished, and the rest of the bootstrap should still complete.
+#
+# --remove stops and disables the selected units (all of them without --only).
+# The unit files are links the links step manages, so they are left alone, and
+# the daemons' data (~/.canonry, the stack dir) is never deleted here.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+STACK_DIR="${SEO_STACK_DIR:-$HOME/.local/share/hdf/seo-stack}"
+UNIT_DIR="$HOME/.config/systemd/user"
+DRY_RUN=0
+STATUS_ONLY=0
+REMOVE=0
+ONLY=""
+
+usage() {
+  cat <<'EOF'
+Usage: install-seo-services [--dry-run] [--status] [--remove] [--only NAMES]
+
+Seeds Canonry's local config (cnry bootstrap) and Limelit's limelit.yaml, then
+enables and restarts canonry-serve, limelit-llm-proxy (the routing proxy that
+puts LiteLLM behind Limelit), limelit-serve and openserp-serve as systemd user
+units on loopback ports 4100, 8899, 1515 and 7000.
+
+  --dry-run     print the plan; change nothing
+  --status      show unit state and port reachability only
+  --remove      stop and disable the selected units; unit files and data stay
+  --only NAMES  only start (or with --remove, stop) these daemons (comma list:
+                canonry, limelit-llm-proxy, limelit, openserp); per-row
+                selection for the graphical installer
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --status) STATUS_ONLY=1 ;;
+    --remove) REMOVE=1 ;;
+    --only) shift; ONLY="${1:-}" ;;
+    --only=*) ONLY="${1#--only=}" ;;
+    -h|--help) usage; exit 0 ;;
+    *) printf 'install-seo-services: unknown arg: %s\n' "$1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+# _only NAME: true when NAME is selected (empty ONLY selects everything).
+_only() {
+  [ -z "$ONLY" ] && return 0
+  local item
+  local IFS=','
+  for item in $ONLY; do
+    [ "${item// /}" = "$1" ] && return 0
+  done
+  return 1
+}
+
+for dir in "$HOME/.npm-global/bin" "$HOME/.local/bin"; do
+  [ -d "$dir" ] || continue
+  case ":$PATH:" in *":$dir:"*) ;; *) PATH="$dir:$PATH" ;; esac
+done
+export PATH
+
+have_systemd=0
+systemctl --user show-environment >/dev/null 2>&1 && have_systemd=1
+
+# _unit_state NAME -> active | inactive | missing-unit
+_unit_state() {
+  local unit="$1"
+  if [ ! -e "$UNIT_DIR/$unit" ]; then
+    printf 'missing-unit'
+    return 0
+  fi
+  systemctl --user is-active "$unit" 2>/dev/null || true
+}
+
+# _port_ok PORT -> 0 when something listens on 127.0.0.1:PORT
+_port_ok() {
+  local port="$1"
+  command -v ss >/dev/null 2>&1 || return 1
+  ss -lnt "sport = :$port" 2>/dev/null | tail -n +2 | grep -q .
+}
+
+status_line() {
+  local name="$1" unit="$2" port="$3" binary="$4"
+  printf '%-18s unit=%-14s bin=%-9s port=%s %s\n' "$name" \
+    "$(_unit_state "$unit")" \
+    "$(command -v "$binary" >/dev/null 2>&1 && echo yes || echo no)" \
+    "$port" "$(_port_ok "$port" && echo open || echo closed)"
+}
+
+if [ "$STATUS_ONLY" = 1 ]; then
+  status_line canonry canonry-serve.service 4100 cnry
+  status_line limelit-llm-proxy limelit-llm-proxy.service 8899 mitmdump
+  status_line limelit limelit-serve.service 1515 limelit
+  status_line openserp openserp-serve.service 7000 openserp
+  exit 0
+fi
+
+if [ "$have_systemd" = 0 ]; then
+  if [ "$DRY_RUN" = 1 ]; then
+    # A preview writes nothing, so a machine without a user systemd manager
+    # (a container, CI, a chroot) still gets an honest preview instead of a
+    # failed run. A real install still needs systemd to run the daemons.
+    printf '[warn] user systemd is not available here; a real run would install the units but could not start them\n' >&2
+    exit 0
+  fi
+  printf 'install-seo-services: user systemd is not available; cannot run the daemons\n' >&2
+  exit 1
+fi
+
+# --- --remove: stop and disable the selected units ------------------------------
+if [ "$REMOVE" = 1 ]; then
+  stopped=0
+  stop_unit() {
+    local name="$1" unit="$2"
+    _only "$name" || return 0
+    if [ "$DRY_RUN" = 1 ]; then
+      printf '+ systemctl --user disable --now %s\n' "$unit"
+      return 0
+    fi
+    if [ ! -e "$UNIT_DIR/$unit" ] \
+       && ! systemctl --user is-enabled "$unit" >/dev/null 2>&1 \
+       && ! systemctl --user is-active "$unit" >/dev/null 2>&1; then
+      printf '[ ok ] %s — %s not installed; nothing to stop\n' "$name" "$unit"
+      return 0
+    fi
+    systemctl --user disable --now "$unit" >/dev/null 2>&1 || true
+    systemctl --user reset-failed "$unit" >/dev/null 2>&1 || true
+    if systemctl --user is-active "$unit" >/dev/null 2>&1; then
+      printf '[fail] %s — %s is still active\n' "$name" "$unit" >&2
+      return 1
+    fi
+    printf '[ ok ] %s — %s stopped and disabled (unit file and data kept)\n' "$name" "$unit"
+    stopped=$((stopped + 1))
+    return 0
+  }
+  failed=0
+  stop_unit canonry canonry-serve.service || failed=$((failed + 1))
+  stop_unit limelit-llm-proxy limelit-llm-proxy.service || failed=$((failed + 1))
+  stop_unit limelit limelit-serve.service || failed=$((failed + 1))
+  stop_unit openserp openserp-serve.service || failed=$((failed + 1))
+  [ "$DRY_RUN" = 1 ] && printf 'install-seo-services: dry-run complete\n'
+  if [ "$failed" -gt 0 ]; then
+    printf 'install-seo-services: %d unit(s) stopped, %d failed\n' "$stopped" "$failed" >&2
+    exit 1
+  fi
+  printf 'install-seo-services: %d unit(s) stopped and disabled\n' "$stopped"
+  exit 0
+fi
+
+# --- 1. Per-machine state ------------------------------------------------------
+# The stack dir is shared with scripts/install-seo-stack (Docker apps); these
+# two subdirectories belong to the native daemons.
+if [ "$DRY_RUN" = 1 ]; then
+  printf '+ mkdir -p %s/{limelit/data,openserp}\n' "$STACK_DIR"
+else
+  mkdir -p "$STACK_DIR/limelit/data" "$STACK_DIR/openserp"
+fi
+
+# Limelit reads limelit.yaml from the directory it starts in. Seed the tracked
+# template once; after that the file belongs to the user (property, targets,
+# schedule) and is never overwritten.
+limelit_conf="$STACK_DIR/limelit/limelit.yaml"
+if [ -e "$limelit_conf" ]; then
+  printf '[ ok ] limelit config present: %s\n' "$limelit_conf"
+elif [ "$DRY_RUN" = 1 ]; then
+  printf '+ seed %s from configs/seo/limelit.yaml\n' "$limelit_conf"
+else
+  cp "$REPO_ROOT/configs/seo/limelit.yaml" "$limelit_conf"
+  printf '[ ok ] seeded %s (edit property/domain, then re-run bootstrap)\n' "$limelit_conf"
+fi
+
+# Canonry keeps everything in ~/.canonry. `bootstrap` creates config.yaml,
+# data.db and a generated API key, and prints the key on stdout — never echo
+# that: the key is a credential and this output goes to logs.
+canonry_conf="$HOME/.canonry/config.yaml"
+if [ -s "$canonry_conf" ]; then
+  printf '[ ok ] canonry config present: %s\n' "$canonry_conf"
+elif ! command -v cnry >/dev/null 2>&1; then
+  printf '[warn] cnry not on PATH; Canonry left unconfigured (packages step incomplete?)\n' >&2
+elif [ "$DRY_RUN" = 1 ]; then
+  printf '+ cnry bootstrap (writes ~/.canonry/config.yaml and an API key)\n'
+else
+  if cnry bootstrap </dev/null >/dev/null 2>&1; then
+    printf '[ ok ] canonry bootstrapped: %s\n' "$canonry_conf"
+  else
+    printf '[warn] cnry bootstrap failed; run it by hand: cnry bootstrap\n' >&2
+  fi
+fi
+
+# --- 2. Units ------------------------------------------------------------------
+# `--services` alone does not run the links step, so a unit may not be linked
+# yet. Dry-run reports it; a real run enables only the units that exist.
+if [ "$DRY_RUN" = 1 ]; then
+  printf '+ systemctl --user daemon-reload\n'
+fi
+
+failed=0 started=0
+start_unit() {
+  local name="$1" unit="$2" port="$3" binary="$4"
+  _only "$name" || return 0
+  if ! command -v "$binary" >/dev/null 2>&1; then
+    printf '[warn] %s: %s not installed; skipping its unit\n' "$name" "$binary" >&2
+    return 0
+  fi
+  if [ ! -e "$UNIT_DIR/$unit" ]; then
+    if [ "$DRY_RUN" = 1 ]; then
+      printf '[warn] %s: %s not linked yet (links step); would enable %s\n' "$name" "$unit" "$unit" >&2
+      return 0
+    fi
+    printf '[fail] %s: %s is not linked; run bootstrap links first\n' "$name" "$unit" >&2
+    failed=$((failed + 1))
+    return 0
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ systemctl --user enable --now %s (expect 127.0.0.1:%s)\n' "$unit" "$port"
+    return 0
+  fi
+  systemctl --user reset-failed "$unit" >/dev/null 2>&1 || true
+  systemctl --user enable "$unit" >/dev/null 2>&1 || true
+  if ! systemctl --user restart "$unit"; then
+    printf '[fail] %s: systemctl restart %s failed; inspect: journalctl --user -u %s -n 30\n' \
+      "$name" "$unit" "$unit" >&2
+    failed=$((failed + 1))
+    return 0
+  fi
+  started=$((started + 1))
+  printf '[ ok ] %s — %s restarted\n' "$name" "$unit"
+}
+
+start_unit canonry canonry-serve.service 4100 cnry
+start_unit limelit-llm-proxy limelit-llm-proxy.service 8899 mitmdump
+
+# limelit-run builds its CA bundle from ~/.mitmproxy/mitmproxy-ca-cert.pem, and
+# mitmdump writes that file on its first start. Starting limelit-serve in the
+# same second would otherwise hit "no mitmproxy CA" and exit 1.
+if [ "$DRY_RUN" = 0 ] && command -v mitmdump >/dev/null 2>&1; then
+  for _ in $(seq 1 15); do
+    [ -r "$HOME/.mitmproxy/mitmproxy-ca-cert.pem" ] && break
+    sleep 1
+  done
+fi
+
+start_unit limelit limelit-serve.service 1515 limelit
+start_unit openserp openserp-serve.service 7000 openserp
+
+if [ "$DRY_RUN" = 1 ]; then
+  printf 'install-seo-services: dry-run complete\n'
+  exit 0
+fi
+
+# --- 3. Liveness ---------------------------------------------------------------
+# A unit can be "active" for a second while the binary is still failing; a
+# port probe after a short wait is what proves the daemon really serves.
+wait_port() {
+  local name="$1" port="$2" unit="${3:-${1}-serve.service}" i
+  for i in $(seq 1 20); do
+    if _port_ok "$port"; then
+      printf '[ ok ] %s answers on 127.0.0.1:%s\n' "$name" "$port"
+      return 0
+    fi
+    sleep 1
+  done
+  printf '[warn] %s is not listening on 127.0.0.1:%s yet; inspect: journalctl --user -u %s -n 30\n' \
+    "$name" "$port" "$unit" >&2
+  return 1
+}
+
+probe_failed=0
+if _only canonry && command -v cnry >/dev/null 2>&1; then wait_port canonry 4100 || probe_failed=$((probe_failed + 1)); fi
+if _only limelit-llm-proxy && command -v mitmdump >/dev/null 2>&1; then wait_port limelit-llm-proxy 8899 limelit-llm-proxy.service || probe_failed=$((probe_failed + 1)); fi
+if _only limelit && command -v limelit >/dev/null 2>&1; then wait_port limelit 1515 || probe_failed=$((probe_failed + 1)); fi
+if _only openserp && command -v openserp >/dev/null 2>&1; then wait_port openserp 7000 || probe_failed=$((probe_failed + 1)); fi
+
+printf 'install-seo-services: %d unit(s) restarted, %d failed, %d not answering yet\n' \
+  "$started" "$failed" "$probe_failed"
+[ "$failed" -eq 0 ]

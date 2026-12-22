@@ -1,0 +1,11 @@
+# Your own git identity is set with `git config --global user.name "<name>"`
+# and `git config --global user.email "<email>"` — this file deliberately leaves
+# [user] out so a fresh clone never overwrites who you are.
+[init]
+	defaultBranch = main
+[credential "https://github.com"]
+	helper =
+	helper = !/usr/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+	helper =
+	helper = !/usr/bin/gh auth git-credential

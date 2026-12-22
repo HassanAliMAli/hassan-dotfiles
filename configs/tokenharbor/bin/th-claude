@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Use the Token Harbor key from the protected key file, not a key that may be
+# exported for another Anthropic-compatible provider.
+unset ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY
+
+exec claude --settings "$HOME/.config/tokenharbor/claude-settings.json" "$@"

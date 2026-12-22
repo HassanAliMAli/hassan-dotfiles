@@ -1,0 +1,24 @@
+[Unit]
+Description=Canonry local dashboard and API (AEO/GEO tracking)
+Documentation=https://github.com/Canonry/canonry
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=%h
+# The binary lives in ~/.local/bin (release tarball) or ~/.npm-global/bin
+# (npm global); /usr/bin/env resolves whichever exists, so the unit does not
+# hard-code one install method.
+Environment=PATH=%h/.local/bin:%h/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env cnry serve --host 127.0.0.1 --port 4100
+Restart=on-failure
+RestartSec=3
+# Loopback only: the dashboard has no auth beyond its generated API key, so it
+# must never be reachable from the LAN.
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

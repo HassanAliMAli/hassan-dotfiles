@@ -1,0 +1,49 @@
+# Two Anthropic-shaped aliases served by one loopback LiteLLM instance.
+# Claude Desktop uses claude-sonnet-5 (native Anthropic upstream, alias kept from
+# the retired claude-proxy.py). Claude Code uses claude-100milionseek, bridged
+# from an OpenAI-only upstream. Adding a provider is one entry plus one key read
+# in run-proxy.sh.
+#
+# The same upstream is also served as an OpenAI-compatible alias
+# (deepseek-v4.1-flash-free) and via LiteLLM's own web-search interception
+# (Brave), because 100MilionSeek has no server-side search.
+model_list:
+  - model_name: claude-sonnet-5
+    litellm_params:
+      model: anthropic/deepseek-v4.1-flash:free
+      api_base: https://tokenharbor.ai
+      api_key: os.environ/TOKENHARBOR_KEY
+      drop_params: true
+  - model_name: claude-100milionseek
+    litellm_params:
+      # openai/chat_completions/ is required: plain openai/ sends
+      # /v1/messages to the Responses API, which 100MilionSeek answers 404.
+      model: openai/chat_completions/deepseek-v4.1-flash-free
+      api_base: https://100milionseek.top/v1
+      api_key: os.environ/MILIONSEEK_KEY
+      drop_params: true
+  # OpenAI-compatible alias for the same upstream. The chat_completions/ bridge
+  # prefix above only resolves on the Anthropic route; clients that speak plain
+  # /v1/chat/completions need a deployment without it.
+  - model_name: deepseek-v4.1-flash-free
+    litellm_params:
+      model: openai/deepseek-v4.1-flash-free
+      api_base: https://100milionseek.top/v1
+      api_key: os.environ/MILIONSEEK_KEY
+      drop_params: true
+litellm_settings:
+  anthropic_messages_estimate_initial_input_tokens: true
+  # Web search for Anthropic-shaped clients (Claude Code, canonry's claude
+  # provider). The upstream is OpenAI-only and has no server-side search, so
+  # LiteLLM runs the search itself and feeds the results back as tool results.
+  # Only openai-provider deployments are intercepted; claude-sonnet-5 keeps its
+  # native Anthropic path.
+  callbacks: ["websearch_interception"]
+  websearch_interception_params:
+    enabled_providers: ["openai"]
+    search_tool_name: brave-search
+search_tools:
+  - search_tool_name: brave-search
+    litellm_params:
+      search_provider: brave
+      api_key: os.environ/BRAVE_SEARCH_KEY

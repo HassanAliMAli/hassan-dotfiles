@@ -1,0 +1,250 @@
+#!/usr/bin/env bash
+# Register MCP servers for Claude Desktop (~/.config/Claude/claude_desktop_config.json).
+#
+# Claude Code and OpenCode read their own configs; Desktop reads none of them,
+# so until this runs Desktop has no MCP servers at all. This writes the same
+# server set from manifest/claude-mcp.tsv plus the optional rows whose keys
+# exist, in Desktop's format:
+#
+#   {"mcpServers": {"name": {"command": "...", "args": [...], "env": {...}}}}
+#
+# Differences from the agent manifests, all handled here:
+#   - Desktop has no `type` field: an entry is stdio when it has `command`,
+#     remote when it has `url`.
+#   - Desktop does not expand {HOME}, so paths are written absolute.
+#   - Desktop is not sandboxed to the repo, so the servers are the same ones
+#     the agents use; nothing extra is granted.
+#
+# The file is app-managed: back it up beside itself (mode 600), merge only the
+# keys this script owns, write atomically. A key the user added under
+# `mcpServers` for a name not in the manifests is kept.
+#
+# Idempotent: a matching entry is left as it is, and the file is not rewritten
+# when nothing changed.
+#
+#   --remove NAME[,NAME]   delete those mcpServers entries (uninstall path)
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MANIFEST="$REPO_ROOT/manifest/claude-mcp.tsv"
+OPTIONAL="$REPO_ROOT/manifest/mcp-optional.tsv"
+DRY_RUN=0
+REMOVE=""
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --remove) shift; REMOVE="${1:-}" ;;
+    --remove=*) REMOVE="${1#--remove=}" ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    *) printf 'install-desktop-mcp: unknown arg: %s\n' "$1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+# --remove NAME[,NAME]: delete those keys from Claude Desktop's mcpServers and
+# leave every other entry alone. A name that is not there is reported as ok.
+if [ -n "$REMOVE" ]; then
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ remove %s from ~/.config/Claude/claude_desktop_config.json mcpServers\n' "$REMOVE"
+    exit 0
+  fi
+  python3 -I - "$HOME" "$REMOVE" <<'PY'
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+home, names = sys.argv[1], [n.strip() for n in sys.argv[2].split(",") if n.strip()]
+target = Path(home) / ".config/Claude/claude_desktop_config.json"
+if not target.exists():
+    print("[ ok ] Claude Desktop: no config; nothing to remove")
+    raise SystemExit(0)
+try:
+    data = json.loads(target.read_text(encoding="utf-8"))
+except ValueError:
+    print(f"[warn] {target} is not valid JSON; not touching it", file=sys.stderr)
+    raise SystemExit(1)
+servers = data.get("mcpServers") if isinstance(data, dict) else None
+if not isinstance(servers, dict):
+    print("[ ok ] Claude Desktop: no mcpServers; nothing to remove")
+    raise SystemExit(0)
+removed = [n for n in names if n in servers]
+for n in removed:
+    del servers[n]
+if not removed:
+    print("[ ok ] Claude Desktop: " + ", ".join(names) + " not registered; nothing to remove")
+    raise SystemExit(0)
+text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+stamp = time.strftime("%Y%m%d-%H%M%S")
+backup = target.with_name(f"{target.name}.bak.{stamp}")
+shutil.copy2(target, backup)
+os.chmod(backup, 0o600)
+mode = target.stat().st_mode & 0o777
+fd, temporary = tempfile.mkstemp(prefix=".claude-desktop-", dir=target.parent)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(text)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(temporary, mode)
+    os.replace(temporary, target)
+finally:
+    if os.path.exists(temporary):
+        os.unlink(temporary)
+print(f"[ ok ] Claude Desktop: removed {', '.join(removed)} (restart Desktop to apply)")
+print(f"       backup: {backup}")
+PY
+  exit $?
+fi
+
+[ -f "$MANIFEST" ] || { printf 'install-desktop-mcp: no manifest at %s\n' "$MANIFEST" >&2; exit 1; }
+
+# Optional rows only exist when their key file does; the manifest stays the
+# single source of truth for what they are, so the same rows are read here.
+optional_args=()
+[ -f "$OPTIONAL" ] && optional_args=(--optional "$OPTIONAL")
+
+if [ "$DRY_RUN" = 1 ]; then
+  printf '+ merge manifest/claude-mcp.tsv into ~/.config/Claude/claude_desktop_config.json\n'
+  printf '  (servers whose command is not on PATH are still written; Desktop reports them itself)\n'
+  python3 -I - "$MANIFEST" "${optional_args[@]}" <<'PY'
+import json, os, sys
+manifest, *rest = sys.argv[1:]
+rows = []
+for line in open(manifest, encoding="utf-8"):
+    line = line.rstrip("\n")
+    if not line or line.lstrip().startswith("#"):
+        continue
+    name, _, spec = line.partition("\t")
+    if name and spec:
+        rows.append((name, json.loads(spec.replace("{HOME}", os.path.expanduser("~")))))
+for name, spec in rows:
+    kind = "remote" if spec.get("url") else "stdio"
+    print(f"  would add: {name} ({kind})")
+PY
+  exit 0
+fi
+
+python3 -I - "$MANIFEST" "$OPTIONAL" "$HOME" <<'PY'
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+manifest = Path(sys.argv[1])
+optional = Path(sys.argv[2])
+home = sys.argv[3]
+target = Path(home) / ".config/Claude/claude_desktop_config.json"
+
+def read_rows(path):
+    """Rows from a TSV manifest: claude-mcp is name<TAB>json, mcp-optional is
+    name<TAB>keyfile<TAB>pkg<TAB>env<TAB>extra<TAB>mode<TAB>command."""
+    out = []
+    if not path.is_file():
+        return out
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        fields = line.split("\t")
+        out.append(fields)
+    return out
+
+servers = {}
+for fields in read_rows(manifest):
+    if len(fields) < 2:
+        continue
+    name, raw = fields[0], fields[1]
+    try:
+        spec = json.loads(raw.replace("{HOME}", home))
+    except ValueError:
+        print(f"[warn] {name}: manifest row is not JSON; skipped", file=sys.stderr)
+        continue
+    if spec.get("url"):
+        servers[name] = {"url": spec["url"], **({"headers": spec["headers"]} if spec.get("headers") else {})}
+    else:
+        entry = {"command": spec.get("command", ""), "args": list(spec.get("args") or [])}
+        if spec.get("env"):
+            entry["env"] = spec["env"]
+        servers[name] = entry
+
+# Key-gated rows: registered only when the key file exists and is not empty,
+# exactly as scripts/install-mcp-optional decides for the two agents.
+for fields in read_rows(optional):
+    if len(fields) < 3:
+        continue
+    name, keyfile, pkg = fields[0], fields[1], fields[2]
+    envvar = fields[3] if len(fields) > 3 else "-"
+    extra = fields[4] if len(fields) > 4 else "-"
+    mode = fields[5] if len(fields) > 5 else "value"
+    command = fields[6] if len(fields) > 6 else "-"
+    key_path = Path(keyfile.replace("~", home, 1))
+    if not key_path.is_file() or not key_path.read_text(errors="ignore").strip():
+        continue
+    launcher = f"npx -y {pkg}" if command == "-" else command
+    if extra and extra != "-":
+        launcher += " " + extra
+    if envvar and envvar != "-":
+        if mode == "path":
+            wrapper = f'export {envvar}="{key_path}"; exec {launcher}'
+        else:
+            wrapper = f'export {envvar}="$(cat "{key_path}")"; exec {launcher}'
+    else:
+        wrapper = f"exec {launcher}"
+    servers[name] = {"command": "bash", "args": ["-c", wrapper]}
+
+target.parent.mkdir(parents=True, exist_ok=True)
+try:
+    data = json.loads(target.read_text(encoding="utf-8")) if target.exists() else {}
+except ValueError:
+    print(f"[warn] {target} is not valid JSON; not touching it", file=sys.stderr)
+    raise SystemExit(1)
+if not isinstance(data, dict):
+    print(f"[warn] {target} is not a JSON object; not touching it", file=sys.stderr)
+    raise SystemExit(1)
+
+live = data.get("mcpServers")
+if not isinstance(live, dict):
+    live = {}
+changed = []
+for name, entry in servers.items():
+    if live.get(name) != entry:
+        live[name] = entry
+        changed.append(name)
+if not changed:
+    print(f"[ ok ] Claude Desktop: {len(servers)} servers already registered")
+    raise SystemExit(0)
+
+data["mcpServers"] = live
+text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+if target.exists():
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    backup = target.with_name(f"{target.name}.bak.{stamp}")
+    shutil.copy2(target, backup)
+    os.chmod(backup, 0o600)
+    mode = target.stat().st_mode & 0o777
+else:
+    backup = None
+    mode = 0o600
+fd, temporary = tempfile.mkstemp(prefix=".claude-desktop-", dir=target.parent)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(text)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(temporary, mode)
+    os.replace(temporary, target)
+finally:
+    if os.path.exists(temporary):
+        os.unlink(temporary)
+print(f"[ ok ] Claude Desktop: {len(changed)} server(s) written to {target}")
+if backup:
+    print(f"       backup: {backup}")
+print("       restart Claude Desktop to load them")
+PY

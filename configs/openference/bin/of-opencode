@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+key_file="$HOME/.config/secrets/openference.key"
+if [[ ! -r "$key_file" ]]; then
+  printf 'Openference key not found: %s\n' "$key_file" >&2
+  exit 1
+fi
+OPENFERENCE_API_KEY="$(tr -d '\r\n' < "$key_file")"
+if [[ -z "$OPENFERENCE_API_KEY" ]]; then
+  printf 'Openference key file is empty: %s\n' "$key_file" >&2
+  exit 1
+fi
+export OPENFERENCE_API_KEY
+if ! command -v opencode >/dev/null 2>&1 && [[ -x "$HOME/.opencode/bin/opencode" ]]; then
+  PATH="$HOME/.opencode/bin:$PATH"
+  export PATH
+fi
+exec opencode --standalone "$@"

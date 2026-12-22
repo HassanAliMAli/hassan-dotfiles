@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""readme-check — keep the README's numbers honest.
+
+The README carries one table, fenced by HTML comments, that states how many
+rows each manifest has. This script reads that block and compares every row
+with the real manifest, so the numbers cannot drift silently when a manifest
+grows.
+
+    scripts/readme-check            # compare and print a per-row result
+    scripts/readme-check --help     # this text
+
+Exit codes:
+    0  every row matches its manifest
+    1  at least one row disagrees (a per-row diff is printed)
+    2  the block is missing, malformed, or names an unknown row
+
+The block looks like this in README.md (SCHEMA.md §2):
+
+    <!-- readme-check:start -->
+    | What | Count |
+    | --- | --- |
+    | System packages | 60 |
+    <!-- readme-check:end -->
+
+Only rows present in the block are checked, so a row can move out of the
+README by deleting it here and from SOURCES in the same commit.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+README = REPO_ROOT / "README.md"
+
+START = "<!-- readme-check:start -->"
+END = "<!-- readme-check:end -->"
+
+# README row name -> manifest file whose data rows are counted.
+SOURCES = {
+    "System packages": "manifest/packages.tsv",
+    "File links": "manifest/links.tsv",
+    "Skill repositories": "manifest/skills.tsv",
+    "MCP servers": "manifest/claude-mcp.tsv",
+    "Optional MCP servers": "manifest/mcp-optional.tsv",
+    "Key files": "manifest/secrets.tsv",
+}
+
+HEADER = ("What", "Count")
+
+
+def die(message: str) -> "NoReturn":
+    print(f"readme-check: {message}", file=sys.stderr)
+    raise SystemExit(2)
+
+
+def count_rows(path: Path) -> int:
+    """Count data rows: skip blank lines and # comments."""
+    total = 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            total += 1
+    return total
+
+
+def split_row(line: str) -> list[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def parse_block(text: str) -> list[tuple[str, int, int]]:
+    """Return (what, stated, line_number) for each row in the numbers block."""
+    lines = text.splitlines()
+    try:
+        start = lines.index(START)
+    except ValueError:
+        die(f"{README} has no {START} marker")
+    try:
+        end = lines.index(END, start + 1)
+    except ValueError:
+        die(f"{README} has no {END} marker after line {start + 1}")
+
+    rows: list[tuple[str, int, int]] = []
+    header_seen = False
+    for offset, line in enumerate(lines[start + 1 : end], start=start + 2):
+        if not line.strip():
+            continue
+        if not line.lstrip().startswith("|"):
+            die(f"line {offset}: expected a table row, got {line!r}")
+        cells = split_row(line)
+        if len(cells) != 2:
+            die(f"line {offset}: expected 2 columns, got {len(cells)}: {line!r}")
+        if tuple(cells) == HEADER:
+            header_seen = True
+            continue
+        if all(set(cell) <= set("-: ") and cell for cell in cells):
+            continue  # the | --- | --- | separator
+        what, raw = cells
+        if not raw.isdigit():
+            die(f"line {offset}: Count is not a whole number: {raw!r}")
+        rows.append((what, int(raw), offset))
+
+    if not header_seen:
+        die(f"the numbers block has no {HEADER[0]} | {HEADER[1]} header row")
+    if not rows:
+        die("the numbers block has no data rows")
+    return rows
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) > 1 and argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    if len(argv) > 1:
+        die(f"unknown argument {argv[1]!r} (try --help)")
+
+    text = README.read_text(encoding="utf-8")
+    rows = parse_block(text)
+
+    failures = 0
+    seen: set[str] = set()
+    width = max(len(what) for what, _, _ in rows)
+    for what, stated, line_no in rows:
+        if what not in SOURCES:
+            die(f"line {line_no}: unknown row {what!r} (known: {', '.join(SOURCES)})")
+        if what in seen:
+            die(f"line {line_no}: row {what!r} appears twice")
+        seen.add(what)
+
+        source = REPO_ROOT / SOURCES[what]
+        if not source.is_file():
+            die(f"{source} is missing")
+        actual = count_rows(source)
+        if actual == stated:
+            print(f"  ok    {what:<{width}}  {stated}")
+        else:
+            failures += 1
+            print(
+                f"  FAIL  {what:<{width}}  README says {stated}, "
+                f"{SOURCES[what]} has {actual}"
+            )
+
+    missing = [what for what in SOURCES if what not in seen]
+    if missing:
+        print(f"  note  not in the README block: {', '.join(missing)}")
+
+    if failures:
+        print(f"readme-check: {failures} row(s) out of date")
+        return 1
+    print(f"readme-check: {len(rows)} row(s) match the manifests")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

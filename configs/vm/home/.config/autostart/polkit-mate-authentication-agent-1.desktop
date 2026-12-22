@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PolicyKit authentication agent (disabled in this session)
+Comment=Hidden because the mate agent needs org.gnome.SessionManager, which this XFCE session does not provide; xfce-polkit does the same job without it.
+Exec=/bin/true
+Hidden=true
+NoDisplay=true
+X-GNOME-Autostart-enabled=false

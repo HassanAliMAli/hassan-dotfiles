@@ -1,0 +1,32 @@
+# seo-stack: self-hosted SEO platforms, prepared and started by scripts/install-seo-stack.
+#
+# Columns (tab-separated; `-` means empty):
+#   name      directory under ~/.local/share/hdf/seo-stack and the unit/project name
+#   repo      owner/name on GitHub
+#   branch    branch to clone
+#   compose   compose file inside the repo (`-` = no compose; `up` says how to start)
+#   env       example file(s) to seed, `src=dst` pairs, comma-separated
+#             (dst defaults to .env beside the example when no `=` is given)
+#   setenv    KEY=VALUE pairs written into the seeded .env, comma-separated
+#             (host ports live here so no two apps claim the same port)
+#   port      host port the stack step probes after starting (`-` = no probe)
+#   autostart yes: `up` runs on every bootstrap; no: prepared, started by hand
+#   up        exact start command (`-` = `docker compose -f <compose> up -d`)
+#   note      one line shown by --status and in the generated README
+#
+# Everything is cloned into ~/.local/share/hdf/seo-stack/<name>; .env files are
+# written there (never in this repo) and secrets are generated per install.
+# Apps with autostart=no are cloned with a ready .env so starting one is a single
+# command, which is what keeps a laptop from running ten Next.js servers.
+openseo	every-app/open-seo	main	compose.yaml	.env.example=.env	PORT=3001	3001	yes	-	Main SEO platform: keywords, audits, GSC, AI visibility (MIT)
+crawlseo	crawlseo/crawlseo	main	docker-compose.yml	.env.example=.env	-	3000	yes	-	Site audits, vitals, GSC/Bing sync and alerts (MIT)
+rankme	SelmiAbderrahim/rankme.fast	master	docker-compose.yml	.env.example=.env	WEB_PORT=43000,API_PORT=48080	43000	no	-	Keywords, backlinks, rank tracking, GSC and AI visibility (AGPL)
+bisibility	CorgiCorner/bisibility	main	docker-compose.self-host.yml	.env.example=.env	APP_HOST_PORT=3030	3030	no	-	Keywords, backlinks, competitors, AI visibility, GSC/GA4 (AGPL)
+allinone	IamRamgarhia/All-In-One-Free-SEO-Tool	main	docker-compose.yml	.env.example=.env	SEO_HOST_PORT=3040	3040	no	-	227 screens / 96 tools, free-tier friendly, SearXNG bundled (MIT)
+serpbear	towfiqi/serpbear	main	docker-compose.yml	.env.example=.env	PORT=3010	3010	no	-	Keyword rank tracking with a small footprint (MIT)
+opengsc	fenjo26/OpenGSC	main	compose.yaml	.env.template=.env	PORT=3020	3020	no	-	Search Console dashboard, rank tracking, 73-tool MCP (MIT)
+seonaut	StJudeWasHere/seonaut	main	docker-compose.yml	-	SEONAUT_PORT=9000	9000	no	-	Technical SEO crawler and audit (MIT)
+dispatchseo	NeoZi12/dispatchseo	main	docker-compose.yml	.env.docker.example=.env	DISPATCH_PORT=4005	4005	no	-	Researched articles plus scheduled publishing (AGPL)
+getcito	ai-search-guru/getcito-worlds-first-open-source-aio-aeo-or-geo-tool	master	docker-compose.yml	frontend/.env.example=frontend/.env.local,backend/.env.example=backend/.env	-	-	no	-	AEO/GEO audits and citation monitoring (MIT; fixed ports 3000 and 80)
+keywordpro	AgriciDaniel/keywordpro	main	compose.yml	.env.example=.env	-	-	no	-	Local-first keyword research; this compose starts Postgres and Redis only (app: pnpm dev)
+elmo	elmohq/elmo	main	-	-	-	-	no	npx -y @elmohq/cli init	AI search visibility platform; interactive `init` sets it up, then `elmo compose up -d`

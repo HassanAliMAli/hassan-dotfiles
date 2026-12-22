@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Sync the OpenCode `plugins` array with manifest/opencode-plugins.txt.
+#
+# Claude Code plugins are installed by `claude plugin install`; OpenCode has no
+# such step — it reads the `plugins` array in ~/.config/opencode/opencode.json
+# and resolves each package itself. This script is the declarative half: every
+# plugin listed in the manifest is added to that array, so a plugin reaches
+# OpenCode on the next bootstrap and both agents get the same capabilities.
+#
+# Add-only on install: a plugin already in the array is kept, and an entry
+# someone added by hand is never removed. Idempotent: an array that already has
+# every manifest entry is left untouched. A config symlinked into a repo is
+# written through to its target; the backup goes to
+# ~/.local/share/hdf/backups/opencode.
+#
+# --remove is the uninstall half: it deletes exactly the manifest's entries from
+# the array (and nothing else), then the config is written the same way.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MANIFEST="$REPO_ROOT/manifest/opencode-plugins.txt"
+DRY_RUN=0
+REMOVE=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    --remove) REMOVE=1 ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    *) printf 'install-opencode-plugins: unknown arg: %s\n' "$arg" >&2; exit 2 ;;
+  esac
+done
+
+[ -f "$MANIFEST" ] || { printf 'install-opencode-plugins: no manifest at %s\n' "$MANIFEST" >&2; exit 1; }
+
+exec python3 -I - "$MANIFEST" "$DRY_RUN" "$REMOVE" <<'PY'
+import json
+import os
+import shutil
+import stat
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+manifest, dry_run, remove = Path(sys.argv[1]), sys.argv[2] == "1", sys.argv[3] == "1"
+wanted = [line.strip() for line in manifest.read_text(encoding="utf-8").splitlines()
+          if line.strip() and not line.lstrip().startswith("#")]
+
+path = Path.home() / ".config/opencode/opencode.json"
+if not path.exists():
+    if remove:
+        print("install-opencode-plugins: no OpenCode config at %s; nothing to remove" % path)
+        sys.exit(0)
+    if dry_run:
+        # A preview on a fresh machine runs before the links step has created
+        # the config, so there is nothing to show yet and nothing to fail on.
+        print("install-opencode-plugins: no OpenCode config at %s yet "
+              "(the links step creates it)" % path)
+        sys.exit(0)
+    print("install-opencode-plugins: no OpenCode config at %s (run the links step first)" % path,
+          file=sys.stderr)
+    sys.exit(1)
+path = Path(os.path.realpath(path))
+try:
+    data = json.loads(path.read_text(encoding="utf-8"))
+except (OSError, ValueError) as exc:
+    print("install-opencode-plugins: cannot read %s: %s" % (path, exc), file=sys.stderr)
+    sys.exit(1)
+if not isinstance(data, dict):
+    print("install-opencode-plugins: %s is not a JSON object" % path, file=sys.stderr)
+    sys.exit(1)
+
+live = data.get("plugins")
+live = live if isinstance(live, list) else []
+
+if remove:
+    def spec_of(entry):
+        return entry if isinstance(entry, str) else entry.get("package")
+
+    keep = [e for e in live if spec_of(e) not in wanted]
+    gone = [spec_of(e) for e in live if spec_of(e) in wanted]
+    if not gone:
+        print("install-opencode-plugins: nothing to remove")
+        sys.exit(0)
+    for name in gone:
+        print("- opencode plugin: remove %s" % name)
+    if dry_run:
+        print("install-opencode-plugins: %d would be removed" % len(gone))
+        sys.exit(0)
+    data["plugins"] = keep
+else:
+    known = {e if isinstance(e, str) else e.get("package") for e in live if isinstance(e, (str, dict))}
+    missing = [name for name in wanted if name not in known]
+
+    if not missing:
+        print("install-opencode-plugins: %d plugin(s) already present" % len(wanted))
+        sys.exit(0)
+
+    for name in missing:
+        print("+ opencode plugin: add %s" % name)
+    if dry_run:
+        print("install-opencode-plugins: %d would be added" % len(missing))
+        sys.exit(0)
+
+    data["plugins"] = live + missing
+text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+backup_dir = Path.home() / ".local/share/hdf/backups/opencode"
+backup_dir.mkdir(parents=True, exist_ok=True)
+os.chmod(backup_dir, 0o700)
+backup = backup_dir / (path.name + ".bak." + time.strftime("%Y%m%d-%H%M%S"))
+shutil.copy2(path, backup)
+os.chmod(backup, 0o600)
+
+mode = stat.S_IMODE(path.stat().st_mode)
+fd, temporary = tempfile.mkstemp(prefix=".opencode-", dir=str(path.parent))
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(text)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(temporary, mode)
+    os.replace(temporary, path)
+finally:
+    if os.path.exists(temporary):
+        os.unlink(temporary)
+
+if remove:
+    print("install-opencode-plugins: %d removed" % len(gone))
+else:
+    print("install-opencode-plugins: %d added" % len(missing))
+PY

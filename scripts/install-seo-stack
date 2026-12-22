@@ -1,0 +1,527 @@
+#!/usr/bin/env bash
+# Prepare and start the self-hosted SEO apps listed in manifest/seo-stack.tsv.
+#
+# The same file runs a second manifest through --manifest/--dir/--label:
+# scripts/install-content-integrity wraps it with manifest/content-integrity.tsv
+# so the plagiarism/AI-detection apps are cloned, seeded and started by exactly
+# this code (--status, --up, --down and --stop work for them too).
+#
+# Each row is a full web platform (not a CLI): cloned into
+# ~/.local/share/hdf/seo-stack/<name>, given a local .env seeded from the
+# project's example plus the host-port overrides in the manifest, and started
+# with `docker compose up -d` when Docker is present and the row says
+# autostart=yes.
+#
+# Docker is an apt row in manifest/packages.tsv (needs sudo). Without Docker
+# this step changes nothing and says which apps are waiting, so a laptop
+# without it is never filled with clones it cannot run.
+#
+# Rows with autostart=no are prepared the same way but only started on demand
+# (`--up NAME`), because ten Next.js dashboards do not all need to run.
+#
+# Native tools (canonry, limelit, openserp) are systemd user units installed by
+# scripts/install-seo-services, not here.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MANIFEST="$REPO_ROOT/manifest/seo-stack.tsv"
+STACK_DIR="${SEO_STACK_DIR:-$HOME/.local/share/hdf/seo-stack}"
+# The same runner serves a second manifest: scripts/install-content-integrity
+# calls it with --manifest/--dir/--label. The name in every message is the name
+# this file was invoked under, so its errors never claim to be the SEO step.
+# Diagnostics carry the caller's name: scripts/install-content-integrity runs
+# this script with its own label, so a message never says "install-seo-stack"
+# about a content-integrity clone.
+PROG="${HDF_PROG:-$(basename "${BASH_SOURCE[0]}")}"
+# Default label: the manifest's name, which is what the generated README and
+# the dry-run message print. Overridden by --label (the content-integrity
+# wrapper passes its own manifest).
+LABEL="$(basename "$MANIFEST" .tsv)"
+DRY_RUN=0
+STATUS_ONLY=0
+STOP=0
+UP=""
+DOWN=""
+REMOVE=""
+ONLY=""
+
+usage() {
+  cat <<'EOF'
+Usage: install-seo-stack [--dry-run] [--status] [--up NAME] [--down NAME] [--stop]
+                         [--remove NAMES] [--only NAMES]
+                         [--manifest FILE] [--dir PATH] [--label TEXT]
+
+Clones self-hosted SEO apps from manifest/seo-stack.tsv into
+~/.local/share/hdf/seo-stack/<name>, seeds .env with host ports, and starts
+autostart=yes rows with docker compose. Does nothing when Docker is absent.
+
+  --dry-run      print the plan; clone nothing, start nothing
+  --status       show cloned / .env / running / port for each app
+  --up NAME      start one app (e.g. --up serpbear)
+  --down NAME    stop one app (keeps its data and .env)
+  --stop         docker compose down every stack in the manifest
+  --remove NAMES stop the apps and delete their clone folders (uninstall);
+                 .env files are copied to ~/.local/share/hdf/backups first and
+                 Docker volumes are kept
+  --only N       restrict to comma-separated names
+  --manifest F   read another manifest with the same columns
+                 (scripts/install-content-integrity uses this)
+  --dir PATH     clone into PATH instead of ~/.local/share/hdf/seo-stack
+  --label TEXT   name used in messages and the generated README
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --status) STATUS_ONLY=1 ;;
+    --stop) STOP=1 ;;
+    --up) shift; UP="${1:-}" ;;
+    --up=*) UP="${1#--up=}" ;;
+    --down) shift; DOWN="${1:-}" ;;
+    --down=*) DOWN="${1#--down=}" ;;
+    --only) shift; ONLY="${1:-}" ;;
+    --only=*) ONLY="${1#--only=}" ;;
+    --remove)
+      # `--remove` alone means every row; `--remove NAME[,NAME]` names rows.
+      # Only a value that does not look like a flag is taken as the list, so
+      # `--remove --dry-run` stays valid.
+      REMOVE="all"
+      if [ "$#" -gt 1 ]; then
+        case "${2:-}" in
+          -*) ;;
+          *) REMOVE="$2"; shift ;;
+        esac
+      fi
+      ;;
+    --remove=*) REMOVE="${1#--remove=}" ;;
+    --manifest) shift; MANIFEST="${1:-}" ;;
+    --manifest=*) MANIFEST="${1#--manifest=}" ;;
+    --dir) shift; STACK_DIR="${1:-}" ;;
+    --dir=*) STACK_DIR="${1#--dir=}" ;;
+    --label) shift; LABEL="${1:-}" ;;
+    --label=*) LABEL="${1#--label=}" ;;
+    -h|--help) usage; exit 0 ;;
+    *) printf '%s: unknown arg: %s\n' "$PROG" "$1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+[ -f "$MANIFEST" ] || { printf '%s: no manifest at %s\n' "$PROG" "$MANIFEST" >&2; exit 1; }
+
+# _want NAME -> 0 when the row is in scope for this run.
+_want() {
+  local name="$1"
+  [ -n "$ONLY" ] || return 0
+  case ",$ONLY," in *",$name,"*) return 0 ;; esac
+  return 1
+}
+
+# _compose -> the compose command on stdout, or nothing when Docker is absent.
+_compose() {
+  if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+    printf 'docker compose'
+    return 0
+  fi
+  if command -v docker-compose >/dev/null 2>&1; then
+    printf 'docker-compose'
+    return 0
+  fi
+  return 1
+}
+
+# _running DIR COMPOSE: any container of that compose project is running.
+_running() {
+  local dir="$1" compose="$2" cmd
+  cmd="$(_compose)" || return 1
+  (cd "$dir" && $cmd -f "$compose" ps --status running --quiet 2>/dev/null | grep -q .) || return 1
+}
+
+# _port_open PORT
+_port_open() {
+  local port="$1"
+  command -v ss >/dev/null 2>&1 || return 1
+  ss -lnt "sport = :$port" 2>/dev/null | tail -n +2 | grep -q .
+}
+
+# _seed_env SRC DST OVERRIDES: copy SRC to DST once (mode 600) and keep the
+# KEY=VALUE pairs in OVERRIDES (comma list) set in DST. Only keys the manifest
+# owns are touched on reruns; everything else in a user-edited .env is kept.
+#
+# A value of @random means "generate this secret once and keep it": used for
+# keys a server refuses to start without (SearXNG's SEARXNG_SECRET). An
+# existing non-empty value is never replaced, so a restart keeps the secret.
+_seed_env() {
+  local src="$1" dst="$2" overrides="$3" pair key value current
+  [ "$overrides" = "-" ] && overrides=""
+  if [ "$DRY_RUN" = 1 ]; then
+    [ -e "$dst" ] || printf '+ seed %s from %s\n' "$dst" "$src"
+    local IFS=,
+    for pair in $overrides; do
+      [ -n "$pair" ] && printf '+ set %s in %s\n' "$pair" "$dst"
+    done
+    return 0
+  fi
+  mkdir -p -- "$(dirname "$dst")"
+  if [ ! -e "$dst" ]; then
+    if [ -f "$src" ]; then
+      cp -- "$src" "$dst"
+      chmod 600 -- "$dst"
+      printf '# seeded from %s by hassan-dotfiles scripts/install-seo-stack; edit freely\n' \
+        "${src##*/}" >> "$dst"
+      printf '[ ok ] seeded %s\n' "$dst"
+    elif [ "$src" = "-" ]; then
+      # `-` in the src position: the project ships no example, start empty and
+      # let the manifest's own KEY=VALUE pairs fill it (plagcheck, which reads
+      # only environment variables and has no .env.example upstream).
+      printf '# created empty by hassan-dotfiles (no upstream example); edit freely\n' > "$dst"
+      chmod 600 -- "$dst"
+      printf '[ ok ] created %s\n' "$dst"
+    else
+      printf '# empty; %s missing upstream at clone time\n' "$src" > "$dst"
+      chmod 600 -- "$dst"
+      printf '[warn] no example env (%s); created empty %s\n' "$src" "$dst" >&2
+    fi
+  fi
+  local IFS=,
+  for pair in $overrides; do
+    [ -n "$pair" ] || continue
+    key="${pair%%=*}"; value="${pair#*=}"
+    if [ "$value" = "@random" ]; then
+      current="$(sed -n "s/^${key}=//p" "$dst" | tail -n 1)"
+      [ -n "$current" ] && continue
+      value="$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    fi
+    if grep -qE "^${key}=" "$dst"; then
+      sed -i -- "s|^${key}=.*|${key}=${value}|" "$dst"
+    else
+      printf '%s=%s\n' "$key" "$value" >> "$dst"
+    fi
+  done
+}
+
+# --- status --------------------------------------------------------------------
+_status() {
+  local name repo branch compose envspec overrides port autostart up note dir
+  local env_ok running port_state
+  printf '%-12s %-7s %-4s %-8s %-10s %s\n' APP CLONED ENV RUNNING PORT NOTE
+  while IFS=$'\t' read -r name repo branch compose envspec overrides port autostart up note || [ -n "$name" ]; do
+    case "$name" in ''|'#'*) continue ;; esac
+    _want "$name" || continue
+    dir="$STACK_DIR/$name"
+    env_ok=no; running=no; port_state='-'
+    local first_dst=""
+    if [ "$envspec" != "-" ]; then
+      first_dst=".env"
+      case "$envspec" in *"="*) first_dst="${envspec%%,*}"; first_dst="${first_dst#*=}" ;; esac
+    fi
+    [ "$envspec" != "-" ] && [ -f "$dir/$first_dst" ] && env_ok=yes
+    if [ "$compose" != "-" ] && [ -f "$dir/$compose" ]; then
+      _running "$dir" "$compose" && running=yes
+    fi
+    if [ "$port" != "-" ]; then
+      if _port_open "$port"; then port_state="$port open"; else port_state="$port closed"; fi
+    fi
+    printf '%-12s %-7s %-4s %-8s %-10s %s\n' "$name" \
+      "$([ -d "$dir/.git" ] && echo yes || echo no)" "$env_ok" "$running" "$port_state" "$note"
+  done < "$MANIFEST"
+}
+
+if [ "$STATUS_ONLY" = 1 ]; then
+  _status
+  exit 0
+fi
+
+compose_cmd="$(_compose || true)"
+
+# --- --remove: stop and delete the app folders (uninstall) ---------------------
+# Only the clone under $STACK_DIR is deleted. `.env` files (the only hand-edited
+# part) are copied to ~/.local/share/hdf/backups first, and Docker volumes are
+# deliberately kept: they hold the app's database, and `docker compose down -v`
+# is the user's decision, not this script's.
+if [ -n "$REMOVE" ] && [ "$REMOVE" != "0" ]; then
+  BACKUP_ROOT="$HOME/.local/share/hdf/backups/$LABEL"
+  removed=0 skipped=0 failed=0
+  while IFS=$'\t' read -r name repo branch compose envspec overrides port autostart up note || [ -n "$name" ]; do
+    case "$name" in ''|'#'*) continue ;; esac
+    _want "$name" || continue
+    if [ "$REMOVE" != "all" ]; then
+      case ",$REMOVE," in *",$name,"*) ;; *) continue ;; esac
+    fi
+    dir="$STACK_DIR/$name"
+    if [ ! -d "$dir" ]; then
+      printf '[ ok ] %s — not prepared; nothing to remove\n' "$name"
+      skipped=$((skipped + 1))
+      continue
+    fi
+    # Refuse anything that is not exactly a child folder of STACK_DIR.
+    case "$dir" in
+      "$STACK_DIR"/*) ;;
+      *) printf '[fail] %s — %s is outside %s; left alone\n' "$name" "$dir" "$STACK_DIR" >&2
+         failed=$((failed + 1)); continue ;;
+    esac
+    if [ "$DRY_RUN" = 1 ]; then
+      if [ "$compose" != "-" ] && [ -f "$dir/$compose" ] && [ -n "$compose_cmd" ]; then
+        printf '+ (cd %s && %s -f %s down)\n' "$dir" "$compose_cmd" "$compose"
+      fi
+      printf '+ backup .env files of %s to %s\n' "$name" "$BACKUP_ROOT/$name"
+      printf '+ rm -rf %s\n' "$dir"
+      removed=$((removed + 1))
+      continue
+    fi
+    # Stop the containers first; a running container keeps its files open and a
+    # deleted compose folder leaves it orphaned.
+    if [ "$compose" != "-" ] && [ -f "$dir/$compose" ] && [ -n "$compose_cmd" ]; then
+      (cd "$dir" && $compose_cmd -f "$compose" down >/dev/null 2>&1) || true
+    fi
+    # Keep hand-edited env files. `envspec` is comma-separated src=dst pairs.
+    if [ "$envspec" != "-" ] && [ -n "$envspec" ]; then
+      mkdir -p -- "$BACKUP_ROOT/$name"
+      IFS=',' read -ra pairs <<<"$envspec"
+      for pair in "${pairs[@]}"; do
+        dst="${pair#*=}"
+        [ -n "$dst" ] || dst=".env"
+        if [ -f "$dir/$dst" ]; then
+          cp -- "$dir/$dst" "$BACKUP_ROOT/$name/$dst" 2>/dev/null || true
+        fi
+      done
+      unset IFS
+    fi
+    if rm -rf -- "$dir"; then
+      removed=$((removed + 1))
+      if [ -d "$BACKUP_ROOT/$name" ]; then
+        printf '[ ok ] %s — removed (env kept at %s, Docker volumes kept)\n' "$name" "$BACKUP_ROOT/$name"
+      else
+        printf '[ ok ] %s — removed (Docker volumes kept)\n' "$name"
+      fi
+    else
+      printf '[fail] %s — could not delete %s\n' "$name" "$dir" >&2
+      failed=$((failed + 1))
+    fi
+  done < "$MANIFEST"
+
+  # Report names that were asked for but do not exist in the manifest.
+  if [ "$REMOVE" != "all" ]; then
+    IFS=',' read -ra asked <<<"$REMOVE"
+    for want_name in "${asked[@]}"; do
+      [ -n "$want_name" ] || continue
+      found=0
+      while IFS=$'\t' read -r name _rest || [ -n "$name" ]; do
+        case "$name" in ''|'#'*) continue ;; esac
+        [ "$name" = "$want_name" ] && found=1 && break
+      done < "$MANIFEST"
+      if [ "$found" = 0 ]; then
+        printf '[warn] %s is not in %s; nothing to remove\n' "$want_name" "${MANIFEST##*/}" >&2
+        skipped=$((skipped + 1))
+      fi
+    done
+    unset IFS
+  fi
+
+  # Drop the generated index when the folder itself is gone.
+  if [ "$DRY_RUN" = 0 ] && [ -d "$STACK_DIR" ] && [ -f "$STACK_DIR/README.md" ]; then
+    printf '# %s — self-hosted apps\n\nEverything was removed by `%s --remove`.\n' "$LABEL" "$PROG" \
+      > "$STACK_DIR/README.md"
+  fi
+
+  printf '%s: %d removed, %d already absent, %d failed\n' "$PROG" "$removed" "$skipped" "$failed"
+  [ "$failed" -eq 0 ]
+  exit $?
+fi
+
+if [ "$STOP" = 1 ]; then
+  if [ -z "$compose_cmd" ]; then
+    printf '%s: Docker is not installed; nothing to stop\n' "$PROG" >&2
+    exit 0
+  fi
+  while IFS=$'\t' read -r name repo branch compose envspec overrides port autostart up note || [ -n "$name" ]; do
+    case "$name" in ''|'#'*) continue ;; esac
+    _want "$name" || continue
+    [ "$compose" != "-" ] || continue
+    dir="$STACK_DIR/$name"
+    [ -f "$dir/$compose" ] || continue
+    if [ "$DRY_RUN" = 1 ]; then
+      printf '+ (cd %s && %s -f %s down)\n' "$dir" "$compose_cmd" "$compose"
+    else
+      (cd "$dir" && $compose_cmd -f "$compose" down >/dev/null 2>&1 || true)
+      printf '[ ok ] stopped %s\n' "$name"
+    fi
+  done < "$MANIFEST"
+  exit 0
+fi
+
+# --- --down NAME: stop one app, keeping its data and .env ----------------------
+if [ -n "$DOWN" ]; then
+  found=0
+  while IFS=$'\t' read -r name repo branch compose envspec overrides port autostart up note || [ -n "$name" ]; do
+    case "$name" in ''|'#'*) continue ;; esac
+    [ "$name" = "$DOWN" ] || continue
+    found=1
+    if [ -z "$compose_cmd" ]; then
+      printf '%s: Docker is not installed; nothing to stop\n' "$PROG" >&2
+      exit 0
+    fi
+    dir="$STACK_DIR/$name"
+    [ -d "$dir" ] || { printf '%s: %s is not prepared yet; nothing to stop\n' "$PROG" "$DOWN" >&2; exit 0; }
+    if [ "$compose" = "-" ]; then
+      printf '%s: %s has no compose file; stop it where you started it\n' "$PROG" "$DOWN" >&2
+      exit 2
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
+      printf '+ (cd %s && %s -f %s down)\n' "$dir" "$compose_cmd" "$compose"
+      exit 0
+    fi
+    (cd "$dir" && $compose_cmd -f "$compose" down >/dev/null 2>&1) || exit 1
+    printf '[ ok ] %s stopped (data and .env kept)\n' "$DOWN"
+    exit 0
+  done < "$MANIFEST"
+  [ "$found" = 1 ] || { printf '%s: no such app in the manifest: %s\n' "$PROG" "$DOWN" >&2; exit 2; }
+fi
+
+# --- --up NAME: start one already-prepared on-demand app -----------------------
+if [ -n "$UP" ]; then
+  found=0
+  while IFS=$'\t' read -r name repo branch compose envspec overrides port autostart up note || [ -n "$name" ]; do
+    case "$name" in ''|'#'*) continue ;; esac
+    [ "$name" = "$UP" ] || continue
+    found=1
+    dir="$STACK_DIR/$name"
+    [ -d "$dir" ] || { printf '%s: %s is not prepared yet; run bootstrap (stack step) first\n' "$PROG" "$UP" >&2; exit 1; }
+    if [ "$compose" = "-" ]; then
+      # A row without a compose file carries its exact start command in `up`
+      # (Veritext: `uv run --project . veritext api serve ...`). It runs
+      # natively, so Docker is neither required nor consulted.
+      if [ "$up" = "-" ] || [ -z "$up" ]; then
+        printf '%s: %s has no compose file and no up command in the manifest\n' "$PROG" "$UP" >&2
+        exit 2
+      fi
+      if [ "$DRY_RUN" = 1 ]; then
+        printf '+ (cd %s && %s)\n' "$dir" "$up"
+        exit 0
+      fi
+      (cd "$dir" && sh -c "$up") || exit 1
+      printf '[ ok ] %s started%s\n' "$UP" "$([ "$port" != "-" ] && echo " on http://127.0.0.1:$port" || echo '')"
+      exit 0
+    fi
+    if [ -z "$compose_cmd" ]; then
+      printf '%s: Docker is not installed; install it first (packages step: docker, docker-compose)\n' "$PROG" >&2
+      exit 1
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
+      printf '+ (cd %s && %s -f %s up -d)\n' "$dir" "$compose_cmd" "$compose"
+      exit 0
+    fi
+    (cd "$dir" && $compose_cmd -f "$compose" up -d --quiet-pull) || exit 1
+    printf '[ ok ] %s started%s\n' "$UP" "$([ "$port" != "-" ] && echo " on http://127.0.0.1:$port" || echo '')"
+    exit 0
+  done < "$MANIFEST"
+  [ "$found" = 1 ] || { printf '%s: no such app in the manifest: %s\n' "$PROG" "$UP" >&2; exit 2; }
+fi
+
+# --- no Docker: still clone and seed, just never start a compose app ----------
+# A machine without Docker (sudo not available yet) is not a reason to skip the
+# clones: the env files can be prepared now, and `--up NAME` works the moment
+# Docker appears. Only the start half of the loop is skipped.
+if [ -z "$compose_cmd" ] && [ "$DRY_RUN" = 0 ]; then
+  printf '[warn] Docker is not installed: cloning and seeding %s, not starting the compose apps (packages step installs docker.io and docker-compose-v2, needs sudo)\n' "$LABEL" >&2
+fi
+
+[ "$DRY_RUN" = 0 ] && mkdir -p "$STACK_DIR"
+
+cloned=0 present=0 seeded=0 started=0 ondemand=0 failed=0 waiting=0
+
+while IFS=$'\t' read -r name repo branch compose envspec overrides port autostart up note || [ -n "$name" ]; do
+  case "$name" in ''|'#'*) continue ;; esac
+  _want "$name" || continue
+  dir="$STACK_DIR/$name"
+
+  # Clone (shallow, pinned branch) once; refresh a clean checkout in place.
+  if [ ! -d "$dir/.git" ]; then
+    if [ "$DRY_RUN" = 1 ]; then
+      printf '+ git clone --depth 1 --branch %s https://github.com/%s.git %s\n' "$branch" "$repo" "$dir"
+      cloned=$((cloned + 1))
+    elif git clone --quiet --depth 1 --branch "$branch" "https://github.com/$repo.git" "$dir"; then
+      cloned=$((cloned + 1))
+      printf '[ ok ] cloned %s (%s)\n' "$name" "$repo"
+    else
+      printf '[fail] %s — git clone failed (%s)\n' "$name" "$repo" >&2
+      failed=$((failed + 1))
+      continue
+    fi
+  else
+    present=$((present + 1))
+    if [ "$DRY_RUN" = 0 ] && [ -z "$(git -C "$dir" status --porcelain 2>/dev/null)" ]; then
+      git -C "$dir" pull --ff-only --quiet 2>/dev/null || true
+    fi
+  fi
+
+  # Seed every env example the row names (comma-separated `src=dst`).
+  if [ "$envspec" != "-" ] && [ -n "$envspec" ]; then
+    before=0
+    IFS=',' read -ra pairs <<<"$envspec"
+    for pair in "${pairs[@]}"; do
+      src="${pair%%=*}"; dst="${pair#*=}"
+      [ -n "$dst" ] || dst=".env"
+      [ -e "$dir/$dst" ] && before=$((before + 1))
+      _seed_env "$dir/$src" "$dir/$dst" "$overrides"
+    done
+    unset IFS
+    [ "$DRY_RUN" = 0 ] && [ "$before" -lt "${#pairs[@]}" ] && seeded=$((seeded + 1))
+  fi
+
+  if [ "$compose" = "-" ] || [ "$autostart" != "yes" ]; then
+    ondemand=$((ondemand + 1))
+    continue
+  fi
+  if [ -z "$compose_cmd" ]; then
+    waiting=$((waiting + 1))
+    continue
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ (cd %s && %s -f %s up -d)\n' "$dir" "$compose_cmd" "$compose"
+    started=$((started + 1))
+    continue
+  fi
+  if _running "$dir" "$compose"; then
+    printf '[ ok ] %s — already running\n' "$name"
+    continue
+  fi
+  if (cd "$dir" && $compose_cmd -f "$compose" up -d --quiet-pull >/dev/null 2>&1); then
+    started=$((started + 1))
+    printf '[ ok ] %s — started%s\n' "$name" \
+      "$([ "$port" != "-" ] && echo " on http://127.0.0.1:$port" || echo '')"
+  else
+    printf '[fail] %s — compose up failed; inspect: cd %s && %s -f %s logs\n' \
+      "$name" "$dir" "$compose_cmd" "$compose" >&2
+    failed=$((failed + 1))
+  fi
+done < "$MANIFEST"
+
+# A small index beside the clones: what is installed, where, how to start it.
+if [ "$DRY_RUN" = 0 ]; then
+  {
+    printf '# %s — self-hosted apps (generated by scripts/%s)\n\n' "$LABEL" "$PROG"
+    printf 'Each folder is a shallow clone of its upstream repo. `.env` files were seeded\n'
+    printf 'from the project example; edit them in place (never committed). Start an\n'
+    printf 'on-demand app with `%s --up <app>` or `docker compose up -d` inside its folder.\n\n' \
+      "$REPO_ROOT/scripts/$PROG"
+    printf '| App | Compose | Autostart | Port | Upstream | Notes |\n|---|---|---|---|---|---|\n'
+    while IFS=$'\t' read -r name repo branch compose envspec overrides port autostart up note || [ -n "$name" ]; do
+      case "$name" in ''|'#'*) continue ;; esac
+      printf '| %s | %s | %s | %s | %s | %s |\n' "$name" \
+        "$([ "$compose" = "-" ] && echo "$up" || echo "$compose")" \
+        "$autostart" "$port" "$repo" "$note"
+    done < "$MANIFEST"
+    if [ "$LABEL" = "seo-stack" ]; then
+      printf '\nNative tools (not Docker): canonry http://127.0.0.1:4100 (unit canonry-serve),\n'
+      printf 'limelit http://127.0.0.1:1515 (unit limelit-serve), openserp http://127.0.0.1:7000\n'
+      printf '(unit openserp-serve) — installed by scripts/install-seo-services.\n'
+    fi
+  } > "$STACK_DIR/README.md"
+fi
+
+printf '%s: %d cloned, %d present, %d env seeded, %d started, %d prepared on demand, %d failed' "$PROG" \
+  "$cloned" "$present" "$seeded" "$started" "$ondemand" "$failed"
+[ "$waiting" -gt 0 ] && printf ', %d waiting for Docker' "$waiting"
+printf '\n'
+[ "$failed" -eq 0 ]

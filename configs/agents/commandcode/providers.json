@@ -1,0 +1,85 @@
+{
+  "provider": {
+    "tokenharbor": {
+      "name": "Token Harbor",
+      "baseURL": "https://tokenharbor.ai/v1",
+      "apiKey": "!cat ~/.config/secrets/tokenharbor.key",
+      "models": {
+        "deepseek-v4.1-flash:free": {
+          "name": "DeepSeek V4.1 Flash (Free)",
+          "contextWindow": 1048576
+        },
+        "mimo-v2.6-flash:free": {
+          "name": "MiMo V2.6 Flash (Free)",
+          "contextWindow": 1048576
+        }
+      }
+    },
+    "openference": {
+      "name": "Openference",
+      "baseURL": "https://api.openference.com/v1",
+      "apiKey": "!cat ~/.config/secrets/openference.key",
+      "models": {
+        "DeepSeek-V4.1-Flash-1017-Free": {
+          "name": "DeepSeek V4.1 Flash 1017 (Free)",
+          "contextWindow": 1048576
+        }
+      }
+    },
+    "tokenrouter": {
+      "name": "TokenRouter",
+      "baseURL": "https://api.tokenrouter.com/v1",
+      "apiKey": "!cat ~/.config/secrets/tokenrouter.key",
+      "models": {
+        "deepseek/deepseek-v4.1-flash-1017-free": {
+          "name": "DeepSeek V4.1 Flash 1017 (Free)",
+          "contextWindow": 128000
+        }
+      }
+    },
+    "hcnsec": {
+      "name": "HCN Sec",
+      "baseURL": "https://api.hcnsec.cn/v1",
+      "apiKey": "!cat ~/.config/secrets/codecraf.key",
+      "models": {
+        "DeepSeek-V4.1-Flash": {
+          "name": "DeepSeek V4.1 Flash",
+          "contextWindow": 1048576
+        }
+      }
+    },
+    "milionseek": {
+      "name": "100MilionSeek",
+      "baseURL": "https://100milionseek.top/v1",
+      "apiKey": "!cat ~/.config/secrets/milionseek.key",
+      "models": {
+        "deepseek-v4.1-flash-free": {
+          "name": "deepseek-v4.1-flash-free",
+          "contextWindow": 198000
+        }
+      }
+    },
+    "orcarouter": {
+      "name": "OrcaRouter",
+      "baseURL": "https://api.orcarouter.ai/v1",
+      "apiKey": "!cat ~/.config/secrets/orcarouter.key",
+      "models": {
+        "deepseek/deepseek-v4.1-flash-1214-free": {
+          "name": "deepseek/deepseek-v4.1-flash-1214-free",
+          "contextWindow": 1048576
+        }
+      }
+    },
+    "litellm": {
+      "name": "100MilionSeek (LiteLLM)",
+      "baseURL": "http://127.0.0.1:8787/v1",
+      "apiKey": "!cat ~/.config/secrets/litellm.key",
+      "models": {
+        "deepseek-v4.1-flash-free": {
+          "name": "deepseek-v4.1-flash-free",
+          "contextWindow": 198000
+        }
+      }
+    }
+  }
+}

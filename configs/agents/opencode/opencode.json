@@ -1,0 +1,304 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "litellm/deepseek-v4.1-flash-free",
+  "providers": {
+    "openference": {
+      "name": "Openference",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://api.openference.com/v1",
+        "apiKey": "{file:~/.config/secrets/openference.key}"
+      },
+      "models": {
+        "DeepSeek-V4.1-Flash-1017-Free": {
+          "name": "DeepSeek V4.1 Flash 1017 (Free)",
+          "limit": {
+            "context": 1048576,
+            "output": 32000
+          }
+        }
+      }
+    },
+    "tokenharbor": {
+      "name": "Token Harbor",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://tokenharbor.ai/v1",
+        "apiKey": "{file:~/.config/secrets/tokenharbor.key}"
+      },
+      "models": {
+        "deepseek-v4.1-flash:free": {
+          "name": "DeepSeek V4.1 Flash (Free)",
+          "limit": {
+            "context": 1048576,
+            "output": 32000
+          }
+        },
+        "mimo-v2.6-flash:free": {
+          "name": "MiMo V2.6 Flash (Free)",
+          "limit": {
+            "context": 1048576,
+            "output": 32000
+          }
+        }
+      }
+    },
+    "tokenrouter": {
+      "name": "TokenRouter",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://api.tokenrouter.com/v1",
+        "apiKey": "{file:~/.config/secrets/tokenrouter.key}"
+      },
+      "models": {
+        "deepseek/deepseek-v4.1-flash-1017-free": {
+          "name": "DeepSeek V4.1 Flash 1017 (Free)",
+          "limit": {
+            "context": 128000,
+            "output": 16384
+          }
+        }
+      }
+    },
+    "hcnsec": {
+      "name": "HCN Sec",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://api.hcnsec.cn/v1",
+        "apiKey": "{file:~/.config/secrets/codecraf.key}"
+      },
+      "models": {
+        "DeepSeek-V4.1-Flash": {
+          "name": "DeepSeek V4.1 Flash",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
+          }
+        }
+      }
+    },
+    "sandbase": {
+      "name": "SandBase",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://api.sandbase.ai/v1",
+        "apiKey": "{file:~/.config/secrets/sandbase.key}"
+      },
+      "compatibility": {
+        "reasoningField": "reasoning_content",
+        "maxTokensField": "max_tokens"
+      },
+      "models": {
+        "deepseek/deepseek-v4.1-flash:free": {
+          "name": "DeepSeek V4.1 Flash (Free)",
+          "releaseDate": "2026-09-10",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "temperature": true,
+            "reasoning": {
+              "supported": true
+            }
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "milionseek": {
+      "name": "100MilionSeek",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://100milionseek.top/v1",
+        "apiKey": "{file:~/.config/secrets/milionseek.key}"
+      },
+      "models": {
+        "deepseek-v4.1-flash-free": {
+          "name": "DeepSeek V4.1 Flash (Free)",
+          "limit": {
+            "context": 198000,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "orcarouter": {
+      "name": "OrcaRouter",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://api.orcarouter.ai/v1",
+        "apiKey": "{file:~/.config/secrets/orcarouter.key}"
+      },
+      "models": {
+        "deepseek/deepseek-v4.1-flash-1214-free": {
+          "name": "deepseek/deepseek-v4.1-flash-1214-free",
+          "limit": {
+            "context": 1048576,
+            "output": 16384
+          }
+        }
+      }
+    },
+    "litellm": {
+      "name": "100MilionSeek (LiteLLM)",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:8787/v1",
+        "apiKey": "{file:~/.config/secrets/litellm.key}"
+      },
+      "models": {
+        "deepseek-v4.1-flash-free": {
+          "name": "deepseek-v4.1-flash-free",
+          "limit": {
+            "context": 198000,
+            "output": 16384
+          }
+        }
+      }
+    }
+  },
+  "plugins": [
+    "superpowers@git+https://github.com/obra/superpowers.git"
+  ],
+  "mcp": {
+    "servers": {
+      "brave-search": {
+        "type": "local",
+        "command": [
+          "brave-search-mcp-server",
+          "--transport",
+          "stdio"
+        ],
+        "environment": {
+          "BRAVE_API_KEY_FILE": "{env:HOME}/.config/secrets/brave.key"
+        }
+      },
+      "playwright": {
+        "type": "local",
+        "command": [
+          "playwright-mcp",
+          "--headless",
+          "--isolated",
+          "--browser",
+          "chrome"
+        ]
+      },
+      "cloudflare": {
+        "type": "remote",
+        "url": "https://mcp.cloudflare.com/mcp",
+        "oauth": {}
+      },
+      "apex-serena": {
+        "protocol": "2026-07-28",
+        "type": "local",
+        "command": [
+          "serena",
+          "start-mcp-server",
+          "--project-from-cwd",
+          "--context",
+          "codex",
+          "--enable-web-dashboard",
+          "False",
+          "--open-web-dashboard",
+          "False",
+          "--agent-interface",
+          "tools"
+        ]
+      },
+      "apex-context7": {
+        "type": "local",
+        "command": [
+          "context7-mcp"
+        ],
+        "disabled": false
+      },
+      "apex-chrome-devtools": {
+        "type": "local",
+        "command": [
+          "chrome-devtools-mcp",
+          "--headless",
+          "--isolated",
+          "--no-usage-statistics"
+        ]
+      },
+      "apex-github": {
+        "type": "local",
+        "command": [
+          "github-mcp-server",
+          "stdio"
+        ]
+      },
+      "paper-search": {
+        "type": "local",
+        "command": [
+          "bash",
+          "-c",
+          "exec uvx --with 'mcp<2' paper-search-mcp"
+        ]
+      },
+      "canonry": {
+        "type": "local",
+        "command": [
+          "canonry-mcp"
+        ]
+      },
+      "codoseo": {
+        "type": "local",
+        "command": [
+          "codoseo",
+          "mcp"
+        ]
+      },
+      "openserp": {
+        "type": "local",
+        "command": [
+          "openserp-mcp",
+          "--stdio"
+        ],
+        "environment": {
+          "OPENSERP_BASE_URL": "http://127.0.0.1:7000"
+        }
+      },
+      "limelit": {
+        "type": "local",
+        "command": [
+          "limelit-run",
+          "mcp",
+          "-config",
+          "{env:HOME}/.local/share/hdf/seo-stack/limelit/limelit.yaml"
+        ],
+        "environment": {
+          "LIMELIT_DATA_DIR": "{env:HOME}/.local/share/hdf/seo-stack/limelit/data"
+        }
+      },
+      "seoskill": {
+        "type": "local",
+        "command": [
+          "seo",
+          "mcp",
+          "serve"
+        ]
+      },
+      "aegis-integrity": {
+        "type": "local",
+        "command": [
+          "aegis-mcp"
+        ]
+      },
+      "content-integrity": {
+        "type": "local",
+        "command": [
+          "content-integrity-mcp"
+        ]
+      }
+    }
+  }
+}

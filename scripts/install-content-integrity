@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Prepare and start the self-hosted content-integrity apps listed in
+# manifest/content-integrity.tsv.
+#
+# Same contract as scripts/install-seo-stack (it is that script run against
+# another manifest and directory):
+#   - Noplag Engine   verbatim and near-verbatim corpus matching (Apache-2.0)
+#   - Plagcheck       web-sourced plagiarism + paraphrase classifier (MIT)
+#   - Veritext        verbatim + AI signals, sealed reports, REST API (MIT)
+#   - SearXNG         private metasearch backend for Plagcheck (AGPL-3.0)
+#
+# Clones live in ~/.local/share/hdf/content-integrity/<name>, separate from the
+# SEO stack; nothing here touches ~/.local/share/hdf/seo-stack. Docker is not
+# installed on this machine, so without it this only reports the status; with
+# it, each row seeds its .env and starts on demand (`--up NAME`).
+#
+# The AI-text detectors that are research code rather than a service (Desklib
+# and Vanguard HF classifiers, Binoculars, Fast-DetectGPT) are not services and
+# are not cloned here: see docs/content-integrity.md.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+RUNNER="$REPO_ROOT/scripts/install-seo-stack"
+MANIFEST="$REPO_ROOT/manifest/content-integrity.tsv"
+DIR="${CONTENT_INTEGRITY_DIR:-$HOME/.local/share/hdf/content-integrity}"
+
+[ -x "$RUNNER" ] || { printf 'install-content-integrity: missing %s\n' "$RUNNER" >&2; exit 1; }
+[ -f "$MANIFEST" ] || { printf 'install-content-integrity: missing %s\n' "$MANIFEST" >&2; exit 1; }
+
+# --manifest/--dir/--label are fixed; everything else (--status, --up, --down,
+# --stop, --only, --dry-run) is passed through unchanged. HDF_PROG makes the
+# runner's own diagnostics use this script's name.
+HDF_PROG="$(basename "$0")"
+export HDF_PROG
+exec "$RUNNER" --manifest "$MANIFEST" --dir "$DIR" --label content-integrity "$@"

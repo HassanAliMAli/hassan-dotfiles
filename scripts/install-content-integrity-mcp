@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Install the Python runtime for the Content Integrity MCP server.
+#
+#   ~/.local/share/hdf/content-integrity-venv   mcp SDK (2.x) for the MCP server
+#
+# AI-text judgement and every explanation in the MCP server are calls to
+# 100MilionSeek through the local LiteLLM proxy — no model runs on this
+# machine. The optional Desklib/Vanguard CPU classifiers are installed only
+# with --with-local-models, because they add ~1.2 GB of torch plus ~1.6 GB of
+# model weights per classifier and are slow on a laptop CPU.
+#
+#   ~/.local/share/hdf/ai-detectors-venv   CPU torch + transformers (opt-in)
+#   ~/.local/bin/ai-detect                 classifier CLI (opt-in)
+#
+# Modes:
+#   (none)              create the MCP venv if missing and install mcp 2.x
+#   --with-local-models also create the classifier venv and link ai-detect
+#   --dry-run           print what would run, change nothing
+#   --check             report whether the MCP runtime is ready (and the
+#                       classifiers, if --with-local-models is also given)
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MCP_VENV="${CONTENT_INTEGRITY_VENV:-$HOME/.local/share/hdf/content-integrity-venv}"
+AI_VENV="${AI_DETECTOR_VENV:-$HOME/.local/share/hdf/ai-detectors-venv}"
+CLI_SRC="$REPO_ROOT/configs/content-integrity/ai-detect"
+CLI_DST="$HOME/.local/bin/ai-detect"
+MODE=install
+DRY_RUN=0
+LOCAL_MODELS=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --check)   MODE=check ;;
+    --dry-run) DRY_RUN=1 ;;
+    --with-local-models) LOCAL_MODELS=1 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    *) printf 'install-content-integrity-mcp: unknown arg: %s\n' "$arg" >&2; exit 2 ;;
+  esac
+done
+
+if [ "$MODE" = check ]; then
+  missing=0
+  [ -x "$MCP_VENV/bin/python" ] && "$MCP_VENV/bin/python" -c 'from mcp.server import MCPServer' 2>/dev/null \
+    || { printf 'missing: mcp runtime (%s)\n' "$MCP_VENV"; missing=$((missing + 1)); }
+  if [ "$LOCAL_MODELS" = 1 ]; then
+    [ -x "$AI_VENV/bin/python" ] && "$AI_VENV/bin/python" -c 'import torch, transformers' 2>/dev/null \
+      || { printf 'missing: AI-detector runtime (%s)\n' "$AI_VENV"; missing=$((missing + 1)); }
+    [ -x "$CLI_DST" ] || { printf 'missing: %s\n' "$CLI_DST"; missing=$((missing + 1)); }
+  fi
+  [ "$missing" -eq 0 ] && { printf 'content-integrity-mcp: ready\n'; exit 0; }
+  exit 1
+fi
+
+uv_bin="${UV:-uv}"
+if ! command -v "$uv_bin" >/dev/null 2>&1; then
+  if [ -x "$HOME/.local/bin/uv" ]; then uv_bin="$HOME/.local/bin/uv"; else
+    printf 'install-content-integrity-mcp: uv not found (packages step installs it)\n' >&2; exit 1
+  fi
+fi
+
+run() {
+  printf '+ %s\n' "$*"
+  [ "$DRY_RUN" = 1 ] || "$@"
+}
+
+# uv refuses to recreate an existing venv, so create one only when it is absent.
+# Re-running the installer is the normal case (the packages step calls it on
+# every bootstrap); it must be a no-op, not an error.
+_venv() {
+  local path="$1"; shift
+  if [ -x "$path/bin/python" ]; then
+    printf '+ venv exists: %s\n' "$path"
+    return 0
+  fi
+  run "$uv_bin" venv --quiet "$@" "$path"
+}
+
+# 1. The MCP runtime: mcp 2.x (MCPServer). Pinned <3 so the API used by
+#    server.py cannot silently move to a breaking release.
+_venv "$MCP_VENV"
+run "$uv_bin" pip install --quiet --python "$MCP_VENV/bin/python" 'mcp>=2,<3'
+
+# 2. Optional: the CPU classifiers. Off by default — the AI-text question is
+#    answered by 100MilionSeek, and these need torch plus a 1.6 GB download per
+#    model. `ai-detect` is only useful when they are installed.
+if [ "$LOCAL_MODELS" = 1 ]; then
+  _venv "$AI_VENV" --python 3.12
+  run "$uv_bin" pip install --quiet --python "$AI_VENV/bin/python" \
+    --index-url https://download.pytorch.org/whl/cpu torch
+  run "$uv_bin" pip install --quiet --python "$AI_VENV/bin/python" transformers safetensors
+  # Reading a PDF or .docx submission needs these; both are small and pure-Python.
+  run "$uv_bin" pip install --quiet --python "$AI_VENV/bin/python" pdfplumber python-docx
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ link %s -> %s\n' "$CLI_SRC" "$CLI_DST"
+  else
+    mkdir -p "$HOME/.local/bin"
+    chmod +x "$CLI_SRC"
+    ln -sfn -- "$(realpath -m --relative-to="$HOME/.local/bin" "$CLI_SRC")" "$CLI_DST"
+    printf '[ ok ] %s -> %s\n' "$CLI_DST" "$CLI_SRC"
+  fi
+fi
+
+if [ "$DRY_RUN" = 1 ]; then
+  printf 'install-content-integrity-mcp: dry run; nothing installed\n'
+elif [ "$LOCAL_MODELS" = 1 ]; then
+  printf 'content-integrity-mcp: runtime ready (local classifiers installed)\n'
+else
+  printf 'content-integrity-mcp: runtime ready (AI-text judgement via 100MilionSeek; '
+  printf 'add --with-local-models for the CPU classifiers)\n'
+fi

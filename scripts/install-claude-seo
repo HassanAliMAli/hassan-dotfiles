@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Build the bundled Python runtime for skill packs that ship one.
+#
+# claude-seo (the seo-pack-* skills) keeps its crawlers, renderers and Google
+# API helpers in scripts/ and runs them in an isolated virtualenv it creates
+# itself. The skill files live in this repo (configs/agents/skill-assets/,
+# gitignored, fetched by scripts/install-skills); the virtualenv is a build
+# artifact and stays in ~/.local/share/claude-seo (XDG data), outside the repo.
+#
+# `claude-seo doctor` exits 0 when the runtime matches the pack's requirements
+# and Python version, so this is idempotent: a second bootstrap says ready and
+# rebuilds nothing. A requirements change upstream rebuilds once.
+#
+#   scripts/install-claude-seo             # build/refresh the runtime
+#   scripts/install-claude-seo --dry-run   # print what would run
+#   scripts/install-claude-seo --skip-browser  # skip Chromium (rendered pages need it)
+#   scripts/install-claude-seo --remove    # delete the runtime (uninstall)
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PACK="$REPO_ROOT/configs/agents/skill-assets/AgriciDaniel__claude-seo"
+CLI="$PACK/scripts/claude-seo"
+RUNTIME="$HOME/.local/share/claude-seo"
+DRY_RUN=0
+SKIP_BROWSER=0
+REMOVE=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    --skip-browser) SKIP_BROWSER=1 ;;
+    --remove) REMOVE=1 ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    *) printf 'install-claude-seo: unknown arg: %s\n' "$arg" >&2; exit 2 ;;
+  esac
+done
+
+if [ "$REMOVE" = 1 ]; then
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ rm -rf %s\n' "$RUNTIME"
+    exit 0
+  fi
+  if [ -d "$RUNTIME" ]; then
+    rm -rf -- "$RUNTIME"
+    printf '[ ok ] claude-seo runtime removed (%s)\n' "$RUNTIME"
+  else
+    printf '[ ok ] claude-seo runtime not present; nothing to remove\n'
+  fi
+  exit 0
+fi
+
+if [ ! -x "$CLI" ]; then
+  # Not an error before the skills step has fetched the pack.
+  printf '[skip] claude-seo runtime: pack not fetched yet (%s)\n' "$PACK"
+  exit 0
+fi
+
+if "$CLI" doctor >/dev/null 2>&1; then
+  printf '[ ok ] claude-seo runtime — ready\n'
+  exit 0
+fi
+
+if [ "$DRY_RUN" = 1 ]; then
+  if [ "$SKIP_BROWSER" = 1 ]; then
+    printf '+ %s setup --skip-browser\n' "$CLI"
+  else
+    printf '+ %s setup\n' "$CLI"
+  fi
+  printf '[info] claude-seo runtime: would build in ~/.local/share/claude-seo\n'
+  exit 0
+fi
+
+# A failed build must not abort the bootstrap: the 30 seo-pack skills still
+# work for everything that does not need Python (guidelines, checklists), and
+# the next run retries. Report it plainly instead of claiming ready.
+# Exit codes from the pack's setup: 0 ready, 10 core ready without Chromium.
+rc=0
+if [ "$SKIP_BROWSER" = 1 ]; then
+  "$CLI" setup --skip-browser || rc=$?
+else
+  "$CLI" setup || rc=$?
+fi
+case "$rc" in
+  0) printf '[ ok ] claude-seo runtime — ready\n' ;;
+  10) printf '[ ok ] claude-seo runtime — core ready, Chromium unavailable (rendered pages off)\n' ;;
+  *) printf '[warn] claude-seo runtime — setup failed (exit %s); run: %s setup\n' "$rc" "$CLI" >&2 ;;
+esac
+exit 0

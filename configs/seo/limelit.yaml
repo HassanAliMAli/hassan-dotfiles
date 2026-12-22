@@ -1,0 +1,40 @@
+# Limelit instance config — seeded once into
+# ~/.local/share/hdf/seo-stack/limelit/limelit.yaml by scripts/install-seo-services.
+#
+# Edit the seeded copy, not this template: this file is the repo's tracked
+# starting point, and the live one is yours to change. `limelit serve` reloads
+# limits and schedule while running; property/targets changes need a restart.
+#
+# Credentials are never written here. They come from the environment or from
+# the dashboard's Settings (encrypted in the local database with secret.key):
+#   OPENAI_API_KEY, ANTHROPIC_API_KEY, PERPLEXITY_API_KEY, GOOGLE_API_KEY,
+#   DATAFORSEO_LOGIN/PASSWORD, SEARCHAPI_KEY, CLORO_API_KEY,
+#   BRIGHTDATA_API_TOKEN, OXYLABS_USERNAME/PASSWORD, OLOSTEP_API_KEY
+# `limelit login` fetches a free Limelit Cloud key if you would rather not bring
+# your own provider keys.
+property:
+  name: Example
+  domain: example.com
+  # aliases: [Example Inc, example.io]
+
+competitors: []
+  # - { name: Globex, domain: globex.com }
+
+# Answer engines to ask. One per line; comment out the ones whose key you do
+# not have — an unkeyed target is skipped, not failed.
+#
+# The `claude` target runs through `limelit-run` -> limelit-llm-proxy ->
+# LiteLLM, so its model is the LiteLLM alias, not an Anthropic id, and its
+# "key" is the LiteLLM master key (the routing addon retargets the model).
+# The other engines talk to their own APIs directly and need their own keys.
+targets:
+  - claude:anthropic:claude-100milionseek:online
+  # - chatgpt:openai:gpt-5.5:online
+  # - perplexity:perplexity:fast
+  # - ai_overview:dataforseo
+
+limits:
+  runs_per_day: 20
+
+# daily, hourly, or off. `off` means nothing runs until you press Run.
+schedule: off

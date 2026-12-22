@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# HCN Sec relay profile for Claude Code (Anthropic protocol).
+set -euo pipefail
+
+key_file="$HOME/.config/secrets/codecraf.key"
+if [[ ! -r "$key_file" ]]; then
+  printf 'HCN Sec key not found: %s\n' "$key_file" >&2
+  exit 1
+fi
+ANTHROPIC_AUTH_TOKEN="$(tr -d '\r\n' < "$key_file")"
+if [[ -z "$ANTHROPIC_AUTH_TOKEN" ]]; then
+  printf 'HCN Sec key file is empty: %s\n' "$key_file" >&2
+  exit 1
+fi
+unset ANTHROPIC_API_KEY
+export ANTHROPIC_AUTH_TOKEN
+export ANTHROPIC_BASE_URL="https://api.hcnsec.cn"
+model="${HCN_SEC_MODEL:-DeepSeek-V4.1-Flash}"
+export ANTHROPIC_MODEL="$model"
+export ANTHROPIC_DEFAULT_SONNET_MODEL="$model"
+export ANTHROPIC_DEFAULT_HAIKU_MODEL="$model"
+export ANTHROPIC_DEFAULT_OPUS_MODEL="$model"
+export CLAUDE_CODE_MAX_CONTEXT_TOKENS="${CLAUDE_CODE_MAX_CONTEXT_TOKENS:-1048576}"
+exec claude "$@"

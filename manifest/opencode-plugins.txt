@@ -1,0 +1,12 @@
+# opencode-plugins: one plugin spec per line, OpenCode V2 syntax.
+#
+# OpenCode loads the plugins listed in the `plugins` array of
+# ~/.config/opencode/opencode.json (the tracked file the links step symlinks).
+# Unlike Claude Code there is no install step: OpenCode resolves the package
+# (npm name or git URL) on first use and caches it.
+#
+# scripts/install-opencode-plugins makes that array match this file, so a plugin
+# added here reaches OpenCode on the next bootstrap without editing JSON by hand.
+# Keep this list aligned with manifest/claude-plugins.tsv: both agents should get
+# the same capabilities.
+superpowers@git+https://github.com/obra/superpowers.git

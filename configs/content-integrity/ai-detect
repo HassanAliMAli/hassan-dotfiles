@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Score a text with the two open AI-text classifiers, locally.
+
+  ai-detect FILE [--json] [--model desklib|vanguard|both]
+
+Both models are binary classifiers that output P(AI):
+  desklib/ai-text-detector-v1.01        DeBERTa-v3-large, top of the RAID board
+  ShantanuT01/vanguard-ai-text-detector ModernBERT-large, better out-of-distribution
+
+Long documents are split into windows and scored separately; the report keeps
+every window score so a mixed document (human intro, AI body) is visible
+instead of being averaged into one misleading number.
+
+Nothing is uploaded: the models run from ~/.cache/huggingface, downloaded on
+first use (~1.6 GB each). This is a signal, not a verdict — see the caveat in
+the output.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+# torch and transformers live in a dedicated venv, not in the system Python
+# (which has neither). Re-exec into that venv so the symlink in ~/.local/bin
+# works from any shell and from the MCP server, without activating anything.
+_VENV = Path(
+    os.environ.get("AI_DETECTOR_VENV", Path.home() / ".local/share/hdf/ai-detectors-venv")
+)
+if _VENV.joinpath("bin/python").is_file() and Path(sys.prefix).resolve() != _VENV.resolve():
+    os.execv(str(_VENV / "bin/python"), [str(_VENV / "bin/python"), *sys.argv])
+
+MODELS = {
+    "desklib": "desklib/ai-text-detector-v1.01",
+    "vanguard": "ShantanuT01/vanguard-ai-text-detector",
+}
+# Desklib was trained at 768 tokens and expects padding to that length;
+# Vanguard (ModernBERT) handles long input but windows keep the scores local.
+WINDOW_WORDS = 350
+MIN_WORDS = 40
+
+
+def read_text(path: Path) -> str:
+    suffix = path.suffix.lower()
+    if suffix in (".txt", ".md", ".tex"):
+        return path.read_text(encoding="utf-8", errors="replace")
+    if suffix == ".pdf":
+        try:
+            import pdfplumber  # noqa: PLC0415
+        except ImportError:
+            sys.exit("ai-detect: PDF needs pdfplumber; convert to .txt or install it")
+        with pdfplumber.open(path) as pdf:
+            return "\n".join((page.extract_text() or "") for page in pdf.pages)
+    if suffix == ".docx":
+        try:
+            import docx  # noqa: PLC0415
+        except ImportError:
+            sys.exit("ai-detect: DOCX needs python-docx; convert to .txt or install it")
+        return "\n".join(paragraph.text for paragraph in docx.Document(path).paragraphs)
+    sys.exit(f"ai-detect: unsupported file type: {suffix}")
+
+
+def windows(text: str) -> list[str]:
+    """Split on paragraph boundaries into ~WINDOW_WORDS-word windows."""
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    chunks: list[str] = []
+    current: list[str] = []
+    count = 0
+    for paragraph in paragraphs:
+        words = len(paragraph.split())
+        if count and count + words > WINDOW_WORDS:
+            chunks.append("\n\n".join(current))
+            current, count = [], 0
+        current.append(paragraph)
+        count += words
+    if current:
+        chunks.append("\n\n".join(current))
+    return [chunk for chunk in chunks if len(chunk.split()) >= MIN_WORDS] or [text]
+
+
+def load(name: str):
+    import torch  # noqa: PLC0415
+    from transformers import AutoModelForSequenceClassification, AutoTokenizer  # noqa: PLC0415
+
+    model_id = MODELS[name]
+    tokenizer = AutoTokenizer.from_pretrained(model_id)
+    model = AutoModelForSequenceClassification.from_pretrained(model_id)
+    model.eval()
+    return tokenizer, model, torch
+
+
+def score(name: str, texts: list[str]) -> dict:
+    tokenizer, model, torch = load(name)
+    results = []
+    for chunk in texts:
+        encoded = tokenizer(chunk, truncation=True, max_length=768, return_tensors="pt")
+        with torch.no_grad():
+            logits = model(**encoded).logits
+        # Both checkpoints have a single output unit: sigmoid = P(AI).
+        probability = float(torch.sigmoid(logits.view(-1)[0]))
+        results.append({"words": len(chunk.split()), "p_ai": round(probability, 4)})
+    mean = sum(item["p_ai"] for item in results) / len(results)
+    return {
+        "model": MODELS[name],
+        "windows": results,
+        "mean_p_ai": round(mean, 4),
+        "verdict": "likely AI" if mean >= 0.5 else "likely human",
+    }
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("file", type=Path)
+    parser.add_argument("--json", action="store_true", help="print JSON")
+    parser.add_argument("--model", choices=[*MODELS, "both"], default="both")
+    args = parser.parse_args(argv[1:])
+
+    if not args.file.is_file():
+        sys.exit(f"ai-detect: no such file: {args.file}")
+    text = read_text(args.file)
+    if len(text.split()) < MIN_WORDS:
+        sys.exit(f"ai-detect: text is shorter than {MIN_WORDS} words; scores would be noise")
+    chunks = windows(text)
+    names = list(MODELS) if args.model == "both" else [args.model]
+
+    report = {
+        "file": str(args.file),
+        "words": len(text.split()),
+        "windows": len(chunks),
+        "results": {},
+        "caveat": (
+            "AI-text classifiers have real false-positive rates, especially on "
+            "non-native English and heavily edited human text. Use as a signal, "
+            "never as proof."
+        ),
+    }
+    for name in names:
+        report["results"][name] = score(name, chunks)
+
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(f"{args.file} — {report['words']} words, {report['windows']} window(s)")
+        for name, result in report["results"].items():
+            print(f"  {name:9} mean P(AI) {result['mean_p_ai']:.3f}  -> {result['verdict']}")
+            if len(result["windows"]) > 1:
+                per = ", ".join(f"{item['p_ai']:.2f}" for item in result["windows"])
+                print(f"            windows: {per}")
+        print(f"  {report['caveat']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

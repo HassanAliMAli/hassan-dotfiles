@@ -1,0 +1,6 @@
+{
+  "installed": true,
+  "firstMessageSent": true,
+  "provider": "command-code",
+  "model": "litellm/deepseek-v4.1-flash-free"
+}

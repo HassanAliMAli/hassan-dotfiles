@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# readme-media — cut the README's video-derived images out of the tutorial video.
+#
+# The tutorial video (hassan-dotfiles-setup.mp4) is the source of the README
+# look: same palette, same type. This script extracts the hero clip and the
+# poster still from it; the other README images (menu.webp, installer.webp,
+# dry-run.webp) are real captures, not from the video — the tutorial's terminal
+# scenes are a mock with older counts, so they are not used as proof.
+#
+#   scripts/readme-media            # write hero.gif and poster.webp
+#   scripts/readme-media --check    # report sources and current sizes, write nothing
+#
+# Requires ffmpeg (GIF encoding uses palettegen/paletteuse so the lime does not
+# band) and ImageMagick for the still. Override the source with README_VIDEO.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VIDEO="${README_VIDEO:-$HOME/Videos/hassan-dotfiles-setup.mp4}"
+ASSETS="${README_ASSETS:-$REPO_ROOT/docs/assets/readme}"
+CHECK=0
+
+case "${1:-}" in
+  --check) CHECK=1 ;;
+  -h | --help)
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+    ;;
+  '') ;;
+  *)
+    printf 'readme-media: unknown option %s (try --check)\n' "$1" >&2
+    exit 2
+    ;;
+esac
+
+die() { printf 'readme-media: %s\n' "$*" >&2; exit 1; }
+
+# name|start|duration|max_kb — one clip per line. Widths stay at 960 so the
+# file is small and GitHub still shows it full-width.
+CLIPS=(
+  "hero|0.4|8.4|700"
+)
+
+# Real captures, committed as-is; listed here only so --check reports them.
+STILLS=(
+  "menu|400"
+  "installer|300"
+  "dry-run|400"
+  "poster|300"
+)
+
+size_kb() { [ -f "$1" ] && printf '%s' $((($(stat -c %s "$1") + 1023) / 1024)) || printf 'missing'; }
+
+if [ "$CHECK" = 1 ]; then
+  printf 'source: %s\n' "$VIDEO"
+  if [ -f "$VIDEO" ]; then
+    printf '  present, %s KB\n' "$(size_kb "$VIDEO")"
+  else
+    printf '  MISSING\n'
+  fi
+  printf 'assets: %s\n' "$ASSETS"
+  for row in "${CLIPS[@]}"; do
+    IFS='|' read -r name _ _ cap <<<"$row"
+    printf '  %-10s %s KB (cap %s, from video)\n' "$name.gif" "$(size_kb "$ASSETS/$name.gif")" "$cap"
+  done
+  for row in "${STILLS[@]}"; do
+    IFS='|' read -r name cap <<<"$row"
+    printf '  %-10s %s KB (cap %s, capture)\n' "$name.webp" "$(size_kb "$ASSETS/$name.webp")" "$cap"
+  done
+  [ -f "$VIDEO" ] || exit 1
+  exit 0
+fi
+
+command -v ffmpeg >/dev/null 2>&1 || die "ffmpeg not found"
+[ -f "$VIDEO" ] || die "source video not found: $VIDEO (set README_VIDEO)"
+mkdir -p "$ASSETS"
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+for row in "${CLIPS[@]}"; do
+  IFS='|' read -r name start dur cap <<<"$row"
+  palette="$tmp/$name-palette.png"
+  out="$ASSETS/$name.gif"
+  ffmpeg -v error -y -ss "$start" -t "$dur" -i "$VIDEO" \
+    -vf "fps=12,scale=960:-1:flags=lanczos,palettegen=stats_mode=diff" \
+    "$palette"
+  ffmpeg -v error -y -ss "$start" -t "$dur" -i "$VIDEO" -i "$palette" \
+    -lavfi "fps=12,scale=960:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3" \
+    -loop 0 "$out"
+  kb="$(size_kb "$out")"
+  if [ "$kb" -gt "$cap" ]; then
+    die "$name.gif is ${kb} KB, over the ${cap} KB cap (shorten the clip in CLIPS)"
+  fi
+  printf '[ ok ] %-8s %s KB\n' "$name" "$kb"
+done
+
+# Poster: the video's own title card, as the social/OG still.
+ffmpeg -v error -y -ss 1.0 -i "$VIDEO" -frames:v 1 "$tmp/poster.png"
+command -v convert >/dev/null 2>&1 || die "ImageMagick (convert) not found"
+convert "$tmp/poster.png" -resize 1600x -quality 88 "$ASSETS/poster.webp"
+printf '[ ok ] %-8s %s KB\n' poster "$(size_kb "$ASSETS/poster.webp")"
+
+printf 'readme-media: wrote %d image(s) from the video to %s\n' "$((${#CLIPS[@]} + 1))" "$ASSETS"

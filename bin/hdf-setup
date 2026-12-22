@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Start the setup the way this machine can: the mouse installer when a display
+# and tkinter are available, the terminal menu otherwise.
+#
+# Start Setup.desktop runs this with Terminal=false, so a missing tkinter or a
+# headless session must not look like "nothing happened": the terminal menu is
+# opened in a real terminal window instead.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+
+have_display=0
+if [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${WAYLAND_SOCKET:-}" ]; then
+  have_display=1
+fi
+have_tk=0
+if command -v python3 >/dev/null 2>&1 && python3 -I -c 'import tkinter' >/dev/null 2>&1; then
+  have_tk=1
+fi
+
+if [ "$have_display" = 1 ] && [ "$have_tk" = 1 ] && [ -x "$ROOT/bin/hdf-installer" ]; then
+  # An unresponsive ibus makes Tk block in XCreateIC when XIM is requested, and
+  # the window never appears. The installer turns XIM off itself; do it here too
+  # so the desktop launcher is safe even with a stale XMODIFIERS.
+  export XMODIFIERS=@im=none
+  unset XIM
+  exec "$ROOT/bin/hdf-installer" "$@"
+fi
+
+printf 'The mouse installer needs a desktop session with python3-tk; opening the terminal menu instead.\n' >&2
+for term in x-terminal-emulator ptyxis wezterm xterm; do
+  if command -v "$term" >/dev/null 2>&1; then
+    exec "$term" -e bash "$ROOT/bin/hdf"
+  fi
+done
+exec bash "$ROOT/bin/hdf"

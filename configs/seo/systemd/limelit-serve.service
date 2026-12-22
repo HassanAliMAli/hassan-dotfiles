@@ -1,0 +1,31 @@
+[Unit]
+Description=Limelit local dashboard and MCP server (AI visibility)
+Documentation=https://github.com/limelit-co/open
+# Limelit reaches its engine through the local routing proxy, which needs
+# LiteLLM behind it; without both it would call api.anthropic.com directly.
+After=network-online.target litellm-proxy.service limelit-llm-proxy.service
+Wants=network-online.target litellm-proxy.service
+Requires=limelit-llm-proxy.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# The database and the generated secret.key live beside the config, in the
+# per-user data dir; LIMELIT_DATA_DIR keeps them out of the working directory.
+Environment=LIMELIT_DATA_DIR=%h/.local/share/hdf/seo-stack/limelit/data
+Environment=LIMELIT_CONFIG=%h/.local/share/hdf/seo-stack/limelit/limelit.yaml
+WorkingDirectory=%h/.local/share/hdf/seo-stack/limelit
+# The binary lives in ~/.local/bin (release tarball) or ~/.npm-global/bin
+# (npm global); /usr/bin/env resolves whichever exists, so the unit does not
+# hard-code one install method.
+Environment=PATH=%h/.local/bin:%h/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
+# limelit-run points HTTPS_PROXY at limelit-llm-proxy and trusts its CA, so
+# every provider call lands on LiteLLM instead of api.anthropic.com.
+ExecStart=%h/.local/bin/limelit-run serve -addr 127.0.0.1:1515 -config %h/.local/share/hdf/seo-stack/limelit/limelit.yaml
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

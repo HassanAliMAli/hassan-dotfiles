@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# Interactive front end; all configuration changes are delegated to the CLI.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+
+# Whiptail (newt) colour scheme: black background, lime selection, yellow frame.
+# It only applies to the menu itself; an existing NEWT_COLORS wins, so a user
+# who themes their terminal keeps their own colours.
+export NEWT_COLORS="${NEWT_COLORS:-root=lightgray,black:window=lightgray,black:border=yellow,black:title=yellow,black:button=black,yellow:actbutton=black,yellow:listbox=lightgray,black:actlistbox=black,yellow:sellistbox=black,yellow:actsellistbox=black,yellow:entry=lightgray,black:label=lightgray,black:textbox=lightgray,black:checkbox=lightgray,black:actcheckbox=black,yellow:compactbutton=lightgray,black}"
+if ! command -v whiptail >/dev/null 2>&1; then
+  printf 'The setup menu needs whiptail. Install it now using apt? [Y/n] '
+  read -r answer || exit 1
+  case "$answer" in ''|y|Y|yes|YES) ;; *) printf 'Setup cancelled.\n'; exit 1 ;; esac
+  if ! command -v apt-get >/dev/null 2>&1 || ! command -v sudo >/dev/null 2>&1; then
+    printf 'Automatic installation requires apt-get and sudo. Install whiptail using your package manager, then try again.\n' >&2
+    exit 1
+  fi
+  printf 'Installing whiptail; sudo may ask for your password.\n'
+  if ! sudo apt-get update || ! sudo apt-get install -y whiptail || ! command -v whiptail >/dev/null 2>&1; then
+    printf 'Could not install whiptail. Check the error above and try again.\n' >&2
+    exit 1
+  fi
+fi
+show_output() {
+  local output status=0
+  output="$("$@" 2>&1)" || status=$?
+  whiptail --title "Result (exit $status)" --scrolltext --msgbox "$output" 24 90 || true
+}
+reset_agent() {
+  local agent="$1"
+  "$ROOT/configs/provider-switch/bin/official-agents" "default-$agent" \
+    || "$ROOT/configs/provider-switch/bin/official-agents" "$agent"
+}
+manifest_column() {
+  # First column of a TSV manifest, comma-joined, comments and blanks dropped.
+  awk -F'\t' '!/^#/ && NF && $1 != "" { printf "%s%s", sep, $1; sep="," }' "$1"
+}
+uninstall_items() {
+  local groups packages flags=() item
+  groups="$(whiptail --title 'Uninstall' --checklist \
+    'Tick what to remove. Keys, backups, Docker volumes and this checkout are never deleted.' \
+    26 86 13 \
+    packages 'Tools from the packages manifest' OFF \
+    links 'File links and skill links' OFF \
+    skills 'Agent skill packs (clones, copies, links)' OFF \
+    plugins 'Claude Code + OpenCode plugins' OFF \
+    mcp 'MCP servers (Claude Code, OpenCode, Desktop)' OFF \
+    services 'LiteLLM proxy unit' OFF \
+    seo 'SEO daemons (stop and disable)' OFF \
+    stack 'SEO apps (stop, delete clones; .env backed up)' OFF \
+    content 'Content-integrity apps (stop, delete clones; .env backed up)' OFF \
+    oracle 'Oracle VM config file' OFF \
+    sudoers 'Passwordless apt drop-in' OFF \
+    3>&1 1>&2 2>&3)" || return 0
+  groups="$(printf '%s' "$groups" | tr -d '"')"
+
+  # Packages get their own list: removing every row blindly would take the
+  # terminal menu itself (whiptail) with it.
+  case " $groups " in
+    *' packages '*)
+      packages="$(whiptail --title 'Uninstall packages' --checklist \
+        'Tick the packages to remove. git, curl, python3 and zsh are kept by manifest/remove.tsv.' \
+        28 90 18 \
+        $(awk -F'\t' '!/^#/ && NF { printf "%s %s OFF ", $1, $1 }' "$ROOT/manifest/packages.tsv") \
+        3>&1 1>&2 2>&3)" || return 0
+      packages="$(printf '%s' "$packages" | tr -d '"' | tr '\n' ' ' | sed 's/ *$//' | tr ' ' ',')"
+      if [ -n "$packages" ]; then
+        flags+=("--packages" "$packages")
+      fi
+      ;;
+  esac
+  case " $groups " in *' links '*) flags+=("--links") ;; esac
+  case " $groups " in *' skills '*) flags+=("--skills") ;; esac
+  case " $groups " in *' plugins '*) flags+=("--plugins") ;; esac
+  case " $groups " in *' services '*) flags+=("--services") ;; esac
+  case " $groups " in *' seo '*) flags+=("--seo-services") ;; esac
+  case " $groups " in *' oracle '*) flags+=("--oracle") ;; esac
+  case " $groups " in *' sudoers '*) flags+=("--sudoers") ;; esac
+  if printf ' %s ' "$groups" | grep -q ' mcp '; then
+    for item in $(manifest_column "$ROOT/manifest/claude-mcp.tsv" | tr ',' ' '); do
+      flags+=("--mcp" "$item")
+    done
+    for item in $(manifest_column "$ROOT/manifest/mcp-optional.tsv" | tr ',' ' '); do
+      flags+=("--mcp-optional" "$item")
+    done
+  fi
+  if printf ' %s ' "$groups" | grep -q ' stack '; then
+    for item in $(manifest_column "$ROOT/manifest/seo-stack.tsv" | tr ',' ' '); do
+      flags+=("--stack-item" "$item")
+    done
+  fi
+  if printf ' %s ' "$groups" | grep -q ' content '; then
+    for item in $(manifest_column "$ROOT/manifest/content-integrity.tsv" | tr ',' ' '); do
+      flags+=("--content-item" "$item")
+    done
+  fi
+
+  if [ "${#flags[@]}" -eq 0 ]; then
+    whiptail --msgbox 'Nothing was ticked, so nothing was removed.' 9 70
+    return 0
+  fi
+  whiptail --title 'Confirm uninstall' --yesno \
+    "Remove the selected items now?
+
+${flags[*]}
+
+Your key files, backups, Docker volumes and this checkout stay." \
+    14 86 || { whiptail --msgbox 'Cancelled: nothing was removed.' 9 70; return 0; }
+  bash "$ROOT/bin/hdf-install-run" --uninstall "${flags[@]}" || printf 'Uninstall finished with errors; review the output above.\n'
+  read -r -p 'Press Enter to return to the menu... ' _
+}
+choose_provider() {
+  local -a rows=() args=("none" "Leave unchanged")
+  local row id name items height list_height
+  mapfile -t rows < <(python3 "$ROOT/scripts/providers" list --tsv)
+  for row in "${rows[@]}"; do
+    [ -n "$row" ] || continue
+    IFS=$'\t' read -r id name _ <<< "$row"
+    [ -n "$id" ] || continue
+    args+=("$id" "$name")
+  done
+  items=$(( ${#args[@]} / 2 ))
+  height=$(( items + 8 ))
+  [ "$height" -gt 20 ] && height=20
+  list_height=$items
+  [ "$list_height" -gt 12 ] && list_height=12
+  whiptail --title 'Provider' --menu 'Choose a provider' "$height" 78 "$list_height" "${args[@]}" 3>&1 1>&2 2>&3
+}
+while choice="$(whiptail --title 'Hassan dotfiles' --menu 'Choose an action' 30 78 19 \
+  setup 'Run complete setup' status 'Show provider selections' doctor 'Preview bootstrap, without updates' \
+  links 'Apply managed file links' packages 'Install or update managed tools' \
+  providers 'Choose provider for an agent' addprovider 'Add or update an API provider' \
+  sync 'Regenerate provider commands' skills 'Fetch latest agent skills and link them' mcp 'Register Claude MCP servers (all + key-gated)' apply 'Apply selected providers' \
+  defaults 'Return all agents to official login' secrets 'Show key-file presence' \
+  services 'Install and start the LiteLLM proxy' oracle 'Control the Oracle VM' official 'Return an agent to official login' \
+  uninstall 'Remove installed items (keys and backups kept)' quit 'Exit' 3>&1 1>&2 2>&3)"; do
+  case "$choice" in
+    setup) if whiptail --yesno 'Run complete setup? Existing files may be backed up and missing tools installed. You may be asked for your password.' 11 70; then
+      HDF_STEPS=all HDF_UPDATE=0 bash "$ROOT/bootstrap.sh" || printf 'Setup finished with errors; review the output above.\n'
+      read -r -p 'Press Enter to return to the menu... ' _
+    fi ;;
+    status) show_output python3 "$ROOT/scripts/providers" list ;;
+    doctor) show_output env HDF_STEPS=preview bash "$ROOT/bootstrap.sh" ;;
+    links) if whiptail --yesno 'Apply links? Existing targets may be backed up.' 10 70; then show_output env HDF_STEPS=links bash "$ROOT/bootstrap.sh"; fi ;;
+    packages) printf 'Package actions may prompt for confirmation.\n'; HDF_STEPS=packages bash "$ROOT/bootstrap.sh" || true; read -r -p 'Press Enter to continue... ' _ ;;
+    providers)
+      agent="$(whiptail --menu 'Agent' 17 60 6 claude 'Claude Code' codex 'Codex' opencode 'OpenCode' qwen 'Qwen Code' mimo 'MiMo Code' commandcode 'Command Code' 3>&1 1>&2 2>&3)" || continue
+      provider="$(choose_provider)" || continue
+      show_output python3 "$ROOT/scripts/providers" set "$agent" "$provider" ;;
+    addprovider)
+      if ! python3 "$ROOT/scripts/providers" add; then printf 'Provider was not added; review the messages above.\n'; fi
+      read -r -p 'Press Enter to return to the menu... ' _ ;;
+    sync) if whiptail --yesno 'Regenerate provider commands and links from the catalog?' 10 78; then show_output python3 "$ROOT/scripts/providers" sync --apply; fi ;;
+    skills) if whiptail --yesno 'Fetch the latest agent skills from upstream and link them into ~/.agents/skills and ~/.claude/skills? Existing targets may be backed up.' 11 78; then show_output env HDF_STEPS=skills,links bash "$ROOT/bootstrap.sh"; fi ;;
+    mcp) if whiptail --yesno 'Register the Claude MCP servers (the always-on set, then any key-gated one whose key file exists)?' 11 78; then show_output env HDF_STEPS=mcp bash "$ROOT/bootstrap.sh"; fi ;;
+    apply) if whiptail --yesno 'Apply saved provider selections to live settings?' 10 70; then show_output env HDF_STEPS=providers bash "$ROOT/bootstrap.sh"; fi ;;
+    defaults) if whiptail --yesno 'Return all agents to official login? OpenCode is excluded; reset it separately with default-opencode.' 11 78; then show_output "$ROOT/configs/provider-switch/bin/official-agents" default-all; fi ;;
+    secrets) show_output bash -c '. "$1/lib/log.sh"; . "$1/lib/secrets.sh"; DRY_RUN=1; check_secrets "$1/manifest/secrets.tsv"' _ "$ROOT" ;;
+    services) if whiptail --yesno 'Install, enable and start the LiteLLM proxy?' 10 70; then show_output env HDF_STEPS=services bash "$ROOT/bootstrap.sh"; fi ;;
+    oracle)
+      target="$(whiptail --title 'Oracle VM' --menu 'Target' 18 64 6 \
+        desktop 'GUI desktop and MT5' terminal 'tmux workspace' \
+        ledger 'Market Ledger app' all 'Everything in this setup' \
+        status 'Show status (read-only)' 3>&1 1>&2 2>&3)" || continue
+      if [ "$target" = status ]; then show_output "$ROOT/scripts/oracle" status; continue; fi
+      action="$(whiptail --title "Oracle: $target" --menu 'Action' 15 64 5 \
+        open 'Start and enable' close 'Stop and disable' \
+        restart 'Restart what is running' logs 'Show recent logs' 3>&1 1>&2 2>&3)" || continue
+      if [ "$action" = logs ]; then show_output "$ROOT/scripts/oracle" logs "$target"; continue; fi
+      if whiptail --yesno "oracle $action $target?" 9 64; then
+        show_output "$ROOT/scripts/oracle" "$action" "$target" --yes
+      fi ;;
+    official)
+      agent="$(whiptail --menu 'Agent' 17 60 8 claude 'Claude Code' codex 'Codex' opencode 'OpenCode' qwen 'Qwen' commandcode 'Command Code' mimo 'MiMo' gemini 'Gemini' 3>&1 1>&2 2>&3)" || continue
+      if whiptail --yesno "Clear known API and model overrides for $agent?" 10 70; then show_output reset_agent "$agent"; fi ;;
+    uninstall) uninstall_items ;;
+    quit) break ;;
+  esac
+done

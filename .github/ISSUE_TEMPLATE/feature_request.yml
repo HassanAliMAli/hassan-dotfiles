@@ -1,0 +1,52 @@
+name: Feature or manifest request
+description: A tool, a link, a service or a workflow that should be in the setup.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Most additions are one manifest row. Say which manifest you think it belongs in
+        (see `docs/reference/repository.md`) and how the bootstrap should check that it
+        is already installed.
+  - type: input
+    id: what
+    attributes:
+      label: What should be added or changed?
+    validations:
+      required: true
+  - type: dropdown
+    id: manifest
+    attributes:
+      label: Which manifest?
+      options:
+        - manifest/packages.tsv (a tool)
+        - manifest/links.tsv (a config file to link)
+        - manifest/skills.tsv (an agent skill source)
+        - manifest/claude-mcp.tsv or mcp-optional.tsv (an MCP server)
+        - manifest/secrets.tsv (a new key path)
+        - configs/ (a service or config)
+        - docs/ (documentation)
+        - not sure
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it worth it?
+      description: What it replaces, or what it makes possible. Link the upstream project.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: What does it touch outside the checkout?
+      description: Files, ports, services, sudo. If the answer is "nothing", say so.
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Rules
+      options:
+        - label: It can be previewed in the dry run and does not delete anything by default.
+          required: true

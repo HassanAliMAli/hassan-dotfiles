@@ -1,0 +1,271 @@
+#!/usr/bin/env bash
+# Register the key-gated MCP servers listed in manifest/mcp-optional.tsv.
+#
+# A row is registered only when its key file exists and is not empty, so a
+# machine without the key is left untouched. The registered command reads the
+# key from its file at run time, so the key value is never written to
+# ~/.claude.json, ~/.config/opencode/opencode.json or echoed here — only the
+# key's path is.
+#
+# Every row is registered for BOTH Claude Code (~/.claude.json mcpServers) and
+# OpenCode (~/.config/opencode/opencode.json mcp.servers), with the same
+# command, so neither agent needs a manual step. An OpenCode config that is a
+# symlink into a repo is written through to its target; the backup goes under
+# ~/.local/share/hdf/backups/opencode, never beside the file.
+#
+# --only a,b registers just the named rows (the graphical installer lists one
+# row per server, so a click must not touch the rest).
+#
+# --remove unregisters the named rows from both Claude Code and OpenCode
+# regardless of whether their key file exists any more. An entry that is not
+# registered is reported and is not a failure.
+#
+# Idempotent: an already-registered server is left as it is. Nothing is
+# installed here. The command column picks the launcher: `-` means
+# `npx -y <package>` (fetched at latest on every use), and a row can instead
+# name a pipx/uvx-installed server (analytics-mcp, mcp-gsc, aegis-mcp,
+# paper-search-mcp) whose package row in manifest/packages.tsv or `uvx` keeps
+# it current. env-var `-` means the server needs no variable.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MANIFEST="$REPO_ROOT/manifest/mcp-optional.tsv"
+DRY_RUN=0
+ONLY=""
+REMOVE=0
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --remove) REMOVE=1 ;;
+    --only) shift; ONLY="${1:-}" ;;
+    --only=*) ONLY="${1#--only=}" ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    *) printf 'install-mcp-optional: unknown arg: %s\n' "$1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+# --only a,b: register just those rows, for the graphical installer's per-row
+# clicks. Rows without a filled key are still skipped, as always.
+_in_only() {
+  [ -z "$ONLY" ] && return 0
+  local item
+  local IFS=','
+  for item in $ONLY; do
+    [ "${item// /}" = "$1" ] && return 0
+  done
+  return 1
+}
+
+[ -f "$MANIFEST" ] || { printf 'install-mcp-optional: no manifest at %s\n' "$MANIFEST" >&2; exit 1; }
+for dir in "$HOME/.npm-global/bin" "$HOME/.local/bin"; do
+  [ -d "$dir" ] || continue
+  case ":$PATH:" in *":$dir:"*) ;; *) PATH="$dir:$PATH" ;; esac
+done
+export PATH
+if [ "$REMOVE" = 0 ] && ! command -v claude >/dev/null 2>&1; then
+  if [ "$DRY_RUN" = 1 ]; then
+    # A preview on a machine without the CLI yet (a fresh clone, CI) has
+    # nothing to compare against; the real run installs the CLI first.
+    printf 'install-mcp-optional: claude CLI is not installed yet; nothing to preview\n' >&2
+    exit 0
+  fi
+  printf 'install-mcp-optional: claude CLI is required\n' >&2
+  exit 1
+fi
+
+# --- removal path --------------------------------------------------------------
+# --remove NAME[,NAME]: unregister from both agents, key file or not.
+if [ "$REMOVE" = 1 ]; then
+  if [ -z "$ONLY" ]; then
+    printf 'install-mcp-optional: --remove needs --only a,b (name the servers)\n' >&2
+    exit 2
+  fi
+  removed=0; failed=0
+  while IFS= read -r name; do
+    name="${name// /}"
+    [ -n "$name" ] || continue
+    if [ "$DRY_RUN" = 1 ]; then
+      printf '+ claude mcp remove %s --scope user\n' "$name"
+      printf '+ opencode: remove mcp.servers.%s\n' "$name"
+      removed=$((removed + 1))
+      continue
+    fi
+    if command -v claude >/dev/null 2>&1; then
+      if claude mcp remove "$name" --scope user >/dev/null 2>&1; then
+        printf '[ ok ] %s — removed from Claude Code\n' "$name"
+      else
+        printf '[ ok ] %s — not registered in Claude Code; nothing to remove\n' "$name"
+      fi
+    else
+      printf '[warn] %s — claude CLI absent; Claude registration left as is\n' "$name" >&2
+    fi
+    if python3 -I "$OC_HELPER" remove "$name"; then
+      removed=$((removed + 1))
+    else
+      failed=$((failed + 1))
+    fi
+  done < <(printf '%s\n' "$ONLY" | tr ',' '\n')
+  if [ "$DRY_RUN" = 0 ] && command -v opencode >/dev/null 2>&1; then
+    opencode reload >/dev/null 2>&1 || true
+  fi
+  verb="removed"
+  [ "$DRY_RUN" = 1 ] && verb="would remove"
+  printf 'install-mcp-optional: %d %s (Claude Code + OpenCode), %d failed\n' \
+    "$removed" "$verb" "$failed"
+  [ "$failed" -eq 0 ]
+  exit $?
+fi
+
+added=0 skipped=0 missing=0 failed=0
+
+# _spec_state NAME WRAPPER -> missing | match | drift
+#
+# Compares the live user-scope registration in ~/.claude.json with the spec this
+# manifest would create. A server registered by an older run keeps its old
+# wrapper forever otherwise: `claude mcp get` succeeds, so the row is skipped,
+# and a fixed key path or extra arg never reaches the live config.
+_spec_state() {
+  python3 -I -c 'import json, os, sys
+name, wrapper = sys.argv[1], sys.argv[2]
+want = {"type": "stdio", "command": "bash", "args": ["-c", wrapper]}
+path = os.path.join(os.environ.get("HOME", ""), ".claude.json")
+try:
+    with open(path, encoding="utf-8") as fh:
+        live = (json.load(fh) or {}).get("mcpServers") or {}
+except (OSError, ValueError):
+    live = {}
+if name not in live:
+    print("missing")
+    sys.exit(0)
+
+def norm(spec):
+    if not isinstance(spec, dict):
+        return None
+    return {"type": spec.get("type") or "stdio",
+            "command": spec.get("command") or "",
+            "args": list(spec.get("args") or [])}
+
+print("match" if norm(live[name]) == norm(want) else "drift")
+' "$1" "$2" 2>/dev/null || printf 'missing\n'
+}
+
+# OpenCode registration for one optional row goes through the shared helper,
+# scripts/opencode-mcp (the same code path the always-on servers use).
+OC_HELPER="$REPO_ROOT/scripts/opencode-mcp"
+[ -x "$OC_HELPER" ] || [ -f "$OC_HELPER" ] || { printf 'install-mcp-optional: missing %s\n' "$OC_HELPER" >&2; exit 1; }
+
+while IFS=$'\t' read -r name keyfile pkg envvar extra mode command || [ -n "$name" ]; do
+  case "$name" in ''|'#'*) continue ;; esac
+  _in_only "$name" || continue
+  if [ -z "${keyfile:-}" ] || [ -z "${pkg:-}" ] || [ -z "${envvar:-}" ]; then
+    printf '[fail] malformed row: %s\n' "$name" >&2
+    failed=$((failed + 1))
+    continue
+  fi
+  case "$keyfile" in '~/'*) keyfile="$HOME/${keyfile#\~/}" ;; esac
+  if [ "${extra:-"-"}" = "-" ]; then extra=""; fi
+  # env-var "-" = the server needs no variable; the file is only an opt-in
+  # marker (for heavy or niche servers that should not start everywhere).
+  export_line=""
+  if [ "${envvar}" != "-" ]; then export_line=1; fi
+  # mode is optional (older 5-column rows mean "value"):
+  #   value  the file holds the key; its content is exported into ENVVAR.
+  #   path   the file is a credentials JSON; its PATH is exported instead,
+  #          which is what Google's MCP servers expect.
+  case "${mode:-value}" in
+    value | path) mode="${mode:-value}" ;;
+    *) printf '[fail] %s — unknown mode: %s\n' "$name" "$mode" >&2
+       failed=$((failed + 1)); continue ;;
+  esac
+  # command is optional: "-" means `npx -y PKG`; anything else is the exact
+  # launcher (an installed binary such as analytics-mcp, or `uvx mcp-gsc`).
+  if [ "${command:-"-"}" = "-" ]; then
+    command="npx -y ${pkg}"
+  fi
+
+  if ! [ -s "$keyfile" ]; then
+    printf '[skip] %s — key missing: %s\n' "$name" "$keyfile"
+    missing=$((missing + 1))
+    continue
+  fi
+
+  # The command reads the key at run time; the configs store only the path.
+  rel="${keyfile#"$HOME"/}"
+  # No trailing space when extra-args is "-": agents warn about whitespace in
+  # args and some shells pass it through to the launcher.
+  suffix="${command}"
+  [ -n "${extra}" ] && suffix="${command} ${extra}"
+  if [ -z "$export_line" ]; then
+    wrapper="exec ${suffix}"
+  elif [ "$mode" = "path" ]; then
+    wrapper="export ${envvar}=\"\${HOME}/${rel}\"; exec ${suffix}"
+  else
+    wrapper="export ${envvar}=\"\$(cat \"\${HOME}/${rel}\")\"; exec ${suffix}"
+  fi
+  spec="$(python3 -I -c 'import json, sys
+print(json.dumps({"type": "stdio", "command": "bash", "args": ["-c", sys.argv[1]]}))' "$wrapper")"
+  cstate="$(_spec_state "$name" "$wrapper")"
+  ostate="$(python3 -I "$OC_HELPER" state "$name" "$spec" 2>/dev/null || printf 'missing\n')"
+  if [ "$cstate" = "match" ] && [ "$ostate" = "match" ]; then
+    printf '[ ok ] %s — already registered (Claude Code + OpenCode)\n' "$name"
+    skipped=$((skipped + 1))
+    continue
+  fi
+
+  if [ "$cstate" != "match" ]; then
+    if [ "$cstate" = "drift" ]; then
+      printf '+ claude mcp remove %s --scope user (registration drifted) && claude mcp add --scope user %s\n' "$name" "$name"
+    else
+      printf '+ claude mcp add --scope user %s -- bash -c \x27%s\x27\n' "$name" "$wrapper"
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
+      added=$((added + 1))
+    elif [ "$cstate" = "drift" ]; then
+      # --scope user: the default (local) scope writes the server into
+      # ~/.claude.json under the current project only, so every other folder
+      # would not see it. Always-on servers use add-json --scope user too.
+      claude mcp remove "$name" --scope user >/dev/null 2>&1 || true
+      if claude mcp add --scope user "$name" -- bash -c "$wrapper" >/dev/null; then
+        added=$((added + 1))
+      else
+        printf '[fail] %s — claude mcp add failed\n' "$name" >&2
+        failed=$((failed + 1))
+      fi
+    elif claude mcp add --scope user "$name" -- bash -c "$wrapper" >/dev/null; then
+      added=$((added + 1))
+    else
+      printf '[fail] %s — claude mcp add failed\n' "$name" >&2
+      failed=$((failed + 1))
+    fi
+  fi
+
+  if [ "$ostate" != "match" ]; then
+    printf '+ opencode: %s mcp.servers.%s in ~/.config/opencode/opencode.json%s\n' \
+      "$([ "$ostate" = drift ] && echo replace || echo add)" "$name" \
+      "$([ "$ostate" = drift ] && echo ' (entry drifted)')"
+    if [ "$DRY_RUN" = 1 ]; then
+      added=$((added + 1))
+    elif python3 -I "$OC_HELPER" apply "$name" "$spec"; then
+      added=$((added + 1))
+      oc_changed=1
+    else
+      printf '[fail] %s — OpenCode registration failed\n' "$name" >&2
+      failed=$((failed + 1))
+    fi
+  fi
+done <"$MANIFEST"
+
+# OpenCode reads opencode.json on reload; a running instance keeps the old list
+# until then. Best effort — a new session picks the file up anyway.
+if [ "${oc_changed:-0}" = 1 ] && command -v opencode >/dev/null 2>&1; then
+  opencode reload >/dev/null 2>&1 || \
+    printf '[warn] opencode reload failed; restart OpenCode to load the new MCP servers\n' >&2
+fi
+
+verb="added"
+[ "$DRY_RUN" = 1 ] && verb="would add"
+printf 'install-mcp-optional: %d %s (Claude Code + OpenCode), %d already present, %d without a key, %d failed\n' \
+  "$added" "$verb" "$skipped" "$missing" "$failed"
+[ "$failed" -eq 0 ]

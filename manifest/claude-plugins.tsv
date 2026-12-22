@@ -1,0 +1,10 @@
+# claude-plugins: marketplace<TAB>source<TAB>plugin.
+#
+# Claude Code plugins are not part of settings.json; the CLI installs them into
+# ~/.claude/plugins and records the marketplace in ~/.claude/settings.json.
+# configs/agents/claude/settings.json already enables these plugins, so without
+# this step a fresh machine would advertise a plugin that is not installed.
+#
+# scripts/install-claude-plugins adds the marketplace (idempotent) and installs
+# each plugin (idempotent). Marketplace: owner/repo on GitHub.
+claude-plugins-official	anthropics/claude-plugins-official	superpowers

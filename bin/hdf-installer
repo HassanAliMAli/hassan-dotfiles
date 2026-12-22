@@ -1,0 +1,945 @@
+#!/usr/bin/env python3
+"""Mouse-driven installer for hassan-dotfiles.
+
+Every installable thing is one row with a checkbox: packages, file-link groups,
+skill repositories, MCP servers, the LiteLLM proxy, the SEO daemons, the
+self-hosted apps, secrets, the Oracle VM config. Nothing is pre-selected and
+there is no "install everything" button: only the rows you tick are passed to
+bin/hdf-install-run, which installs exactly those and nothing else.
+
+The window shows each row's current state (installed / missing / no key /
+active), streams the log while it runs, and asks for the sudo password in its
+own dialog once when a selected row needs it (apt packages). A wrong password
+is reported and the dialog is shown again, up to 3 attempts; Cancel ends the
+run before anything is installed. The terminal menu in bin/hdf still exists for
+the same choices.
+
+The same selection can be removed: tick rows and press **Uninstall selected**
+(after a confirmation that lists them). Removal is the runner's `--uninstall`
+mode with the same flags: packages use manifest/remove.tsv, links are unlinked,
+skills and app clones are deleted, units are stopped and disabled, MCP servers
+and plugins are unregistered. Keys in secrets/, backups, Docker volumes and
+this checkout are never deleted.
+
+    bin/hdf-installer            # open the window
+    bin/hdf-installer --check    # print every row and its state, no window
+
+Nothing here installs anything by itself: the runner is the single code path.
+"""
+import atexit
+import json
+import os
+import queue
+import re
+import shutil
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+try:
+    import tkinter as tk
+    from tkinter import ttk, messagebox
+except ImportError:                      # headless / no tkinter: --check still works
+    tk = None
+    ttk = None
+    messagebox = None
+
+ROOT = Path(__file__).resolve().parent.parent
+RUNNER = ROOT / "bin" / "hdf-install-run"
+HOME = Path.home()
+STACK_DIR = Path(os.environ.get("SEO_STACK_DIR", HOME / ".local/share/hdf/seo-stack"))
+INTEGRITY_DIR = HOME / ".local/share/hdf/content-integrity"
+ANSI = re.compile(r"\033\[[0-9;]*m")
+
+# The runner's safe order, and the order rows appear in the window.
+GROUPS = [
+    "Update",
+    "Permissions",
+    "System packages",
+    "Secrets",
+    "Agent skills",
+    "File links",
+    "Plugins",
+    "MCP servers",
+    "Key-gated MCP",
+    "Services",
+    "SEO daemons",
+    "SEO apps (Docker)",
+    "Content-integrity apps",
+    "Oracle VM",
+]
+
+
+# --- manifests ----------------------------------------------------------------
+
+def read_tsv(path, min_cols=2):
+    """Rows of a TSV manifest: list of column lists, comments and blanks gone."""
+    rows = []
+    if not path.is_file():
+        return rows
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.rstrip("\r")
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) >= min_cols:
+            rows.append(parts)
+    return rows
+
+
+def expand_home(text):
+    if text == "~":
+        return HOME
+    if text.startswith("~/"):
+        return HOME / text[2:]
+    return Path(text)
+
+
+def run_capture(args, timeout=25, env=None):
+    try:
+        done = subprocess.run(args, capture_output=True, text=True,
+                              timeout=timeout, env=env)
+        return done.returncode, done.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, ""
+
+
+def check_command(command):
+    """Run a manifest check command the same way lib/pkg.sh does."""
+    if not command or command == "-":
+        return False
+    return run_capture(["bash", "-c", command], timeout=60)[0] == 0
+
+
+def load_mcp_names():
+    names = set()
+    try:
+        data = json.loads((HOME / ".claude.json").read_text(encoding="utf-8"))
+        names = set(data.get("mcpServers", {}))
+    except (OSError, ValueError):
+        pass
+    return names
+
+
+def load_plugins():
+    try:
+        data = json.loads((HOME / ".claude/plugins/installed_plugins.json")
+                          .read_text(encoding="utf-8"))
+        return set(data.get("plugins", {}))
+    except (OSError, ValueError):
+        return set()
+
+
+def unit_state(unit):
+    """("active"|"inactive"|..., is_active) for a systemd user unit."""
+    rc, out = run_capture(["systemctl", "--user", "is-active", unit], timeout=10)
+    state = out.strip() or ("active" if rc == 0 else "inactive")
+    return state, state == "active"
+
+
+SUDOERS_FILE = Path("/etc/sudoers.d/hdf-installer")
+
+
+def sudoers_state():
+    """(label, is_on) for the passwordless-apt rule, readable without root."""
+    if not SUDOERS_FILE.exists():
+        return "not granted (password asked once per run)", False
+    try:
+        first = SUDOERS_FILE.read_text(errors="replace").splitlines()[0]
+    except OSError:
+        return "granted", None
+    if MARKER_LINE in first:
+        return "granted", True
+    return "file exists but was not written by this repo", None
+
+
+MARKER_LINE = "managed by hassan-dotfiles scripts/install-sudoers"
+# How many times the sudo password dialog is offered in one run: a wrong
+# password is reported and the dialog shown again, Cancel or the last wrong
+# attempt ends the run before anything is installed.
+SUDO_TRIES = 3
+
+
+def sudo_works_without_password():
+    rc, _ = run_capture(["sudo", "-n", "install", "-d", "-m", "755",
+                         "/etc/apt/keyrings"], timeout=10)
+    return rc == 0
+
+
+def link_rows():
+    """(source_abs, target_abs) for every row of manifest/links.tsv."""
+    rows = []
+    for source, target, *_ in read_tsv(ROOT / "manifest/links.tsv"):
+        rows.append((ROOT / source, expand_home(target)))
+    return rows
+
+
+def link_group_defs():
+    """The link manifest split into mouse-sized groups, in manifest order."""
+    rows = link_rows()
+    buckets = {}
+
+    def bucket(target):
+        rel = str(target.relative_to(HOME)) if target.is_relative_to(HOME) else str(target)
+        if rel.startswith(".local/bin"):
+            return "Commands (~/.local/bin)"
+        if rel.startswith(".config/hdf"):
+            return "Knowledge + helper scripts (~/.config/hdf)"
+        if rel.startswith(".config/opencode"):
+            return "OpenCode config"
+        if rel.startswith(".claude"):
+            return "Claude Code config"
+        if rel.split("/")[0] in (".codex", ".gemini", ".qwen", ".commandcode", ".mimocode"):
+            return "Other agent configs (Codex, Gemini, Qwen, ...)"
+        if rel.startswith(".config/systemd"):
+            return "systemd user units"
+        if rel.startswith(".config/tokenharbor"):
+            return "Token Harbor helpers"
+        if rel.startswith(".config/litellm"):
+            return "LiteLLM config"
+        if rel.startswith(".config/secrets"):
+            return "Secret helper scripts"
+        if rel.startswith(".config/nushell"):
+            return "Nushell config"
+        if rel.startswith(".config/wezterm") or rel.startswith(".config/starship"):
+            return "Terminal config (wezterm, starship)"
+        if rel.startswith(".config/vale"):
+            return "Vale prose linter config"
+        return "Shell + git dotfiles (.bashrc, .zshrc, .gitconfig, ...)"
+
+    for source, target in rows:
+        buckets.setdefault(bucket(target), []).append((source, target))
+
+    def status(pairs):
+        applied = sum(1 for src, tgt in pairs
+                      if tgt.is_symlink() and tgt.resolve() == src.resolve())
+        return f"{applied}/{len(pairs)} linked", applied == len(pairs)
+
+    def flags(pairs):
+        # Exact targets, so a filtered run touches only this group.
+        return ["--links", "--link-filter", ",".join(str(t) for _, t in pairs)]
+
+    return [(name, pairs, status(pairs), flags(pairs)) for name, pairs in buckets.items()]
+
+
+# --- the row model ------------------------------------------------------------
+
+class Row:
+    __slots__ = ("key", "label", "detail", "flags", "status_fn", "sudo",
+                 "var", "frame", "status_label", "group")
+
+    def __init__(self, key, label, detail, flags, status_fn, group,
+                 sudo=False):
+        self.key = key
+        self.label = label
+        self.detail = detail
+        self.flags = flags
+        self.status_fn = status_fn
+        self.group = group
+        self.sudo = sudo
+        self.var = None
+        self.frame = None
+        self.status_label = None
+
+
+def build_rows():
+    """One Row per installable thing, grouped in the runner's safe order."""
+    rows = []
+
+    # 1. Checkout update.
+    rows.append(Row(
+        "pull", "Fast-forward this checkout",
+        "git pull --ff-only; a dirty or diverged checkout is left alone",
+        ["--pull"],
+        lambda: ("fast-forward only", None),
+        "Update"))
+
+    # 2. Passwordless apt: a narrow sudoers drop-in for this repo's apt rows.
+    rows.append(Row(
+        "sudoers", "Passwordless apt (sudoers drop-in)",
+        "let this installer run the manifest's apt commands without asking; "
+        "removable with scripts/install-sudoers --remove",
+        ["--sudoers"],
+        sudoers_state,
+        "Permissions", sudo=True))
+
+    # 3. Packages: one row per manifest line, status from its own check command.
+    for name, check, install, *_ in read_tsv(ROOT / "manifest/packages.tsv", 4):
+        needs_sudo = "sudo " in install
+        rows.append(Row(
+            f"pkg:{name}", name,
+            install if len(install) <= 70 else install[:67] + "...",
+            ["--packages", name],
+            (lambda c=check: ("installed", True) if check_command(c)
+             else ("missing", False)),
+            "System packages", sudo=needs_sudo))
+
+    # 3. Secrets placeholders.
+    secrets = read_tsv(ROOT / "manifest/secrets.tsv")
+    rows.append(Row(
+        "secrets", "Key placeholders",
+        f"{len(secrets)} expected key files; missing ones are created empty",
+        ["--secrets"],
+        lambda: _secrets_status(secrets),
+        "Secrets"))
+
+    # 4. Skills: one row per upstream repository.
+    for repo, *_ in read_tsv(ROOT / "manifest/skills.tsv", 1):
+        cache = ROOT / ".skills-cache" / repo.replace("/", "__")
+        rows.append(Row(
+            f"skill:{repo}", repo, "fetch this skill repository and link its skills",
+            ["--skill-repo", repo],
+            (lambda c=cache: ("fetched", True) if (c / ".git").is_dir()
+             else ("not fetched", False)),
+            "Agent skills"))
+
+    # 5. File links: one row per group of targets.
+    for name, pairs, status, flags in link_group_defs():
+        rows.append(Row(
+            f"links:{name}", name,
+            f"{len(pairs)} symlink(s) into the repo copy",
+            flags,
+            (lambda s=status: s),
+            "File links"))
+
+    # 6. Claude Code plugins.
+    rows.append(Row(
+        "plugins", "Claude Code plugins",
+        "superpowers from the official marketplace",
+        ["--plugins"],
+        lambda: ("installed", True) if any(k.startswith("superpowers@")
+                                           for k in load_plugins())
+        else ("not installed", False),
+        "Plugins"))
+
+    # 7. MCP servers, one row each.
+    mcp_names = load_mcp_names()
+    for name, spec, *_ in read_tsv(ROOT / "manifest/claude-mcp.tsv", 2):
+        command = ""
+        try:
+            command = json.loads(spec).get("command", "")
+        except ValueError:
+            pass
+        rows.append(Row(
+            f"mcp:{name}", name, f"{command} (Claude Code + OpenCode)",
+            ["--mcp", name],
+            (lambda n=name: ("registered", True) if n in mcp_names
+             else ("not registered", False)),
+            "MCP servers"))
+
+    # 8. Key-gated MCP servers: a row without its key is listed, never installed.
+    for name, key_file, *_ in read_tsv(ROOT / "manifest/mcp-optional.tsv", 2):
+        key_path = expand_home(key_file)
+
+        def status(n=name, k=key_path):
+            if not (k.is_file() and k.stat().st_size > 0):
+                return "no key — skipped", None
+            return ("registered", True) if n in mcp_names else ("key ready", False)
+
+        rows.append(Row(
+            f"mcp-opt:{name}", name, f"needs {key_file}",
+            ["--mcp-optional", name], status, "Key-gated MCP"))
+
+    # 9. LiteLLM proxy service.
+    rows.append(Row(
+        "services", "LiteLLM proxy (litellm-proxy.service)",
+        "local OpenAI-compatible endpoint on 127.0.0.1:4000",
+        ["--services"],
+        lambda: unit_state("litellm-proxy.service"),
+        "Services"))
+
+    # 10. Native SEO daemons, one row each. limelit-llm-proxy only exists where
+    # its unit (configs/seo/systemd/limelit-llm-proxy.service) is in the tree.
+    daemons = [
+        ("canonry", "canonry-serve.service", 4100, "cnry"),
+        ("limelit", "limelit-serve.service", 1515, "limelit"),
+        ("openserp", "openserp-serve.service", 7000, "openserp"),
+    ]
+    if (ROOT / "configs/seo/systemd/limelit-llm-proxy.service").is_file():
+        daemons.insert(1, ("limelit-llm-proxy", "limelit-llm-proxy.service", 8899, "mitmdump"))
+    for name, unit, port, binary in daemons:
+        rows.append(Row(
+            f"seo:{name}", name, f"{unit} on 127.0.0.1:{port}",
+            ["--seo-service", name],
+            (lambda u=unit: unit_state(u)),
+            "SEO daemons"))
+
+    # 11. Self-hosted SEO apps (Docker).
+    for name, repo, *_ in read_tsv(ROOT / "manifest/seo-stack.tsv", 3):
+        target = STACK_DIR / name
+        rows.append(Row(
+            f"stack:{name}", name, f"{repo} → {target}",
+            ["--stack-item", name],
+            (lambda t=target: ("cloned", True) if t.is_dir()
+             else ("not cloned", False)),
+            "SEO apps (Docker)"))
+
+    # 12. Content-integrity apps (Docker).
+    for name, repo, *_ in read_tsv(ROOT / "manifest/content-integrity.tsv", 3):
+        target = INTEGRITY_DIR / name
+        rows.append(Row(
+            f"content:{name}", name, f"{repo} → {target}",
+            ["--content-item", name],
+            (lambda t=target: ("cloned", True) if t.is_dir()
+             else ("not cloned", False)),
+            "Content-integrity apps"))
+
+    # 13. Oracle VM config.
+    rows.append(Row(
+        "oracle", "Oracle VM connection config",
+        "write ~/.config/hdf/oracle.conf and probe the VM",
+        ["--oracle"],
+        lambda: ("configured", True) if (HOME / ".config/hdf/oracle.conf").is_file()
+        else ("not configured", False),
+        "Oracle VM"))
+
+    return rows
+
+
+def _secrets_status(secrets):
+    missing = [p for p, *_ in secrets
+               if not (expand_home(p).is_file()
+                       and expand_home(p).stat().st_size > 0)]
+    if not missing:
+        return f"{len(secrets)} keys present", True
+    return f"{len(missing)} of {len(secrets)} missing", False
+
+
+# --- the window ---------------------------------------------------------------
+
+class Installer:
+    def __init__(self, root):
+        self.root = root
+        self.rows = build_rows()
+        self.events = queue.Queue()
+        self.proc = None
+        self.running = False
+        self.keepalive = None
+        self.search = tk.StringVar()
+
+        root.title("Hassan dotfiles — installer")
+        root.geometry("1080x760")
+        root.minsize(820, 560)
+
+        self._build_header()
+        self._build_list()
+        self._build_log()
+        self._build_actions()
+        self.root.after(80, self._drain)
+        self.refresh_statuses()
+
+    # -- layout --
+
+    def _build_header(self):
+        top = ttk.Frame(self.root, padding=(12, 10, 12, 4))
+        top.pack(fill="x")
+        ttk.Label(top, text="Install only what you tick",
+                  font=("TkDefaultFont", 14, "bold")).pack(anchor="w")
+        ttk.Label(top, text=(
+            "Every row is one thing. Nothing is pre-selected, nothing installs "
+            "in the background, and the terminal menu (hdf) still offers the "
+            "same choices.")).pack(anchor="w", pady=(2, 6))
+
+        search = ttk.Frame(top)
+        search.pack(fill="x", pady=(2, 0))
+        ttk.Label(search, text="Filter:").pack(side="left")
+        entry = ttk.Entry(search, textvariable=self.search)
+        entry.pack(side="left", fill="x", expand=True, padx=(6, 6))
+        self.search.trace_add("write", lambda *_: self._apply_filter())
+        ttk.Button(search, text="Refresh status",
+                   command=self.refresh_statuses).pack(side="left")
+
+    def _build_list(self):
+        outer = ttk.Frame(self.root, padding=(12, 4, 12, 4))
+        outer.pack(fill="both", expand=True)
+        self.canvas = tk.Canvas(outer, highlightthickness=0)
+        bar = ttk.Scrollbar(outer, orient="vertical", command=self.canvas.yview)
+        self.inner = ttk.Frame(self.canvas)
+        self.inner.bind("<Configure>", lambda _e: self.canvas.configure(
+            scrollregion=self.canvas.bbox("all")))
+        # The inner frame must never grow wider than the canvas: a long detail
+        # label would otherwise push the right-packed status text off-screen.
+        self.inner_window = self.canvas.create_window(
+            (0, 0), window=self.inner, anchor="nw")
+        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(
+            self.inner_window, width=e.width))
+        self.canvas.configure(yscrollcommand=bar.set)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        bar.pack(side="right", fill="y")
+        self.canvas.bind_all("<Button-4>", lambda _e: self.canvas.yview_scroll(-3, "units"))
+        self.canvas.bind_all("<Button-5>", lambda _e: self.canvas.yview_scroll(3, "units"))
+        self.canvas.bind_all("<MouseWheel>", lambda e: self.canvas.yview_scroll(
+            -1 if e.delta > 0 else 1, "units"))
+
+        current = None
+        body = None
+        for row in self.rows:
+            if row.group != current:
+                current = row.group
+                ttk.Label(self.inner, text=row.group,
+                          font=("TkDefaultFont", 11, "bold")).pack(
+                              anchor="w", pady=(10, 2))
+                body = ttk.Frame(self.inner, padding=(10, 0, 0, 0))
+                body.pack(fill="x")
+            row.frame = ttk.Frame(body)
+            row.frame.pack(fill="x", pady=1)
+            row.var = tk.BooleanVar(value=False)
+            row.var.trace_add("write", lambda *_: self._update_count())
+            ttk.Checkbutton(row.frame, variable=row.var,
+                            text=row.label).pack(side="left")
+            # Pack the status first so it keeps its space; the detail label
+            # gets what is left and is truncated instead of overflowing.
+            row.status_label = ttk.Label(row.frame, text="checking...",
+                                         foreground="#666")
+            row.status_label.pack(side="right")
+            if row.detail:
+                ttk.Label(row.frame, text=row.detail, foreground="#777",
+                          anchor="w").pack(side="left", fill="x", expand=True,
+                                           padx=(10, 6))
+
+    def _build_log(self):
+        box = ttk.LabelFrame(self.root, text="Install log", padding=6)
+        box.pack(fill="both", expand=False, padx=12, pady=(4, 4))
+        self.log = tk.Text(box, height=12, wrap="word", state="disabled",
+                           background="#111", foreground="#ddd",
+                           insertbackground="#ddd")
+        bar = ttk.Scrollbar(box, orient="vertical", command=self.log.yview)
+        self.log.configure(yscrollcommand=bar.set)
+        self.log.pack(side="left", fill="both", expand=True)
+        bar.pack(side="right", fill="y")
+        self.log.tag_configure("ok", foreground="#7ddc7d")
+        self.log.tag_configure("err", foreground="#ff8080")
+        self.log.tag_configure("warn", foreground="#e8c46a")
+
+    def _build_actions(self):
+        bottom = ttk.Frame(self.root, padding=(12, 2, 12, 10))
+        bottom.pack(fill="x")
+        self.count = ttk.Label(bottom, text="0 selected")
+        self.count.pack(side="left")
+        self.status = ttk.Label(bottom, text="", foreground="#666")
+        self.status.pack(side="left", padx=(14, 0))
+        self.preview_btn = ttk.Button(bottom, text="Preview (dry run)",
+                                      command=lambda: self.start(dry=True))
+        self.preview_btn.pack(side="right", padx=(6, 0))
+        self.install_btn = ttk.Button(bottom, text="Install selected",
+                                      command=lambda: self.start(dry=False))
+        self.install_btn.pack(side="right")
+        self.uninstall_btn = ttk.Button(bottom, text="Uninstall selected",
+                                        command=lambda: self.start(dry=False,
+                                                                   remove=True))
+        self.uninstall_btn.pack(side="right", padx=(0, 6))
+        ttk.Button(bottom, text="Clear selection",
+                   command=self.clear).pack(side="right", padx=(0, 6))
+
+    # -- selection --
+
+    def clear(self):
+        for row in self.rows:
+            row.var.set(False)
+
+    def selected(self):
+        return [row for row in self.rows if row.var.get()]
+
+    def _update_count(self):
+        chosen = self.selected()
+        self.count.configure(
+            text=f"{len(chosen)} selected" if chosen else "0 selected")
+
+    def _apply_filter(self):
+        needle = self.search.get().strip().lower()
+        for row in self.rows:
+            match = (not needle or needle in row.label.lower()
+                     or needle in row.detail.lower()
+                     or needle in row.group.lower())
+            if match:
+                row.frame.pack(fill="x", pady=1)
+            else:
+                row.frame.pack_forget()
+
+    # -- status --
+
+    def refresh_statuses(self):
+        for row in self.rows:
+            row.status_label.configure(text="checking...", foreground="#666")
+
+        def work():
+            for row in self.rows:
+                try:
+                    text, ok = row.status_fn()
+                except Exception as exc:          # a check must never kill the window
+                    text, ok = f"check failed: {exc}", None
+                self.events.put(("status", row, text, ok))
+            self.events.put(("status-done", None, None, None))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    # -- running --
+
+    def _set_running(self, running):
+        state = "disabled" if running else "normal"
+        for button in (self.install_btn, self.preview_btn, self.uninstall_btn):
+            button.configure(state=state)
+
+    def _confirm_remove(self, chosen):
+        """Ask once, listing exactly what will be removed. No silent deletes."""
+        lines = [f"  • {row.group}: {row.label}" for row in chosen]
+        shown = lines[:14]
+        if len(lines) > len(shown):
+            shown.append(f"  … and {len(lines) - len(shown)} more")
+        detail = (
+            "These rows will be removed:\n\n" + "\n".join(shown) +
+            "\n\nKeys in ~/.config/secrets, backups, Docker volumes and this "
+            "checkout are not deleted.")
+        return messagebox.askyesno(
+            "Uninstall selected", detail + "\n\nRemove these items?",
+            icon="warning", default="no", parent=self.root)
+
+    def start(self, dry, remove=False):
+        if self.running:
+            return
+        chosen = self.selected()
+        if not chosen:
+            self._note("Tick at least one row first. Nothing was "
+                       + ("removed." if remove else "installed."), "warn")
+            return
+        if remove and not dry and not self._confirm_remove(chosen):
+            self._note("Cancelled: nothing was removed.", "warn")
+            return
+
+        # Packages share one runner call: the package engine already reports
+        # each row and continues past a failure, so the log stays readable.
+        packages = [r.key.split(":", 1)[1] for r in chosen if r.key.startswith("pkg:")]
+        flags = []
+        if packages:
+            flags += ["--packages", ",".join(packages)]
+        for row in chosen:
+            if row.key.startswith("pkg:"):
+                continue
+            flags += row.flags
+        if remove:
+            flags.append("--uninstall")
+        if dry:
+            flags.append("--dry-run")
+
+        needs_sudo = any(r.sudo for r in chosen)
+        sudo_env = {}
+        if needs_sudo and not dry:
+            ok, sudo_env = self._ensure_sudo(wants_sudoers=any(
+                r.key == "sudoers" for r in chosen), remove=remove)
+            if not ok:
+                return
+
+        self.running = True
+        self._set_running(True)
+        self.status.configure(text=("previewing..." if dry
+                                     else "removing..." if remove
+                                     else "installing..."))
+        self._note("")
+        marker = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) \
+            / f"hdf-installer-{os.getpid()}.marker"
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            marker.unlink()
+        except OSError:
+            pass
+        cmd = ["bash", str(RUNNER)] + flags + ["--marker", str(marker)]
+        self._note("$ " + " ".join(cmd), "ok")
+        # PATH last so the sudo wrapper survives the NO_COLOR merge.
+        env = dict(os.environ, NO_COLOR="1")
+        env.update({k: v for k, v in sudo_env.items() if k != "PATH"})
+        if "PATH" in sudo_env:
+            env["PATH"] = sudo_env["PATH"]
+        try:
+            self.proc = subprocess.Popen(
+                cmd, cwd=str(ROOT), env=env, text=True, bufsize=1,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except OSError as exc:
+            self.running = False
+            self._set_running(False)
+            self._note(f"could not start the runner: {exc}", "err")
+            return
+
+        threading.Thread(target=self._pump,
+                         args=(self.proc, marker, dry, remove),
+                         daemon=True).start()
+
+    def _pump(self, proc, marker, dry, remove=False):
+        for line in proc.stdout:
+            self.events.put(("line", ANSI.sub("", line.rstrip("\n")), None, None))
+        rc = proc.wait()
+        self.events.put(("done", rc, marker, dry, remove))
+
+    def _ensure_sudo(self, wants_sudoers=False, remove=False):
+        """Make the selected apt rows able to run; return (ok, extra_env).
+
+        Two cases, best first:
+          1. sudo is already allowed without a password: nothing is asked and
+             nothing is passed on. On install that is the sudoers drop-in (it
+             covers the manifest's apt install commands); on remove it is a
+             cached sudo timestamp, because the drop-in deliberately does not
+             cover `apt-get remove`;
+          2. the user types the password in the installer's own dialog. A wrong
+             password is rejected with an error and the dialog is shown again,
+             up to SUDO_TRIES attempts in all; Cancel or running out ends the
+             run before anything is installed. On success this run gets a PATH
+             with a `sudo` wrapper that adds -A plus a helper that prints the
+             password from the environment. sudo-rs only reads SUDO_ASKPASS
+             with -A and its timestamp is per-session, so priming once would
+             not cover the runner's own child processes; the wrapper covers
+             every call.
+
+        The password lives only in this process's environment; the helper on
+        disk is mode 0700 and reads $HDF_SUDO_PASS.
+        """
+        if remove:
+            if run_capture(["sudo", "-n", "true"], timeout=10)[0] == 0:
+                self._note("sudo: already granted for this session.", "ok")
+                return True, {}
+        elif sudo_works_without_password():
+            self._note("sudo: the manifest's apt commands are allowed without a "
+                       "password (sudoers drop-in present).", "ok")
+            return True, {}
+
+        if wants_sudoers and not remove:
+            self._note("sudo: asked once now; after this run the drop-in lets "
+                       "the installer install apt packages with no prompt.",
+                       "ok")
+
+        noun = "removed" if remove else "installed"
+        problem = ""
+        for attempt in range(1, SUDO_TRIES + 1):
+            try:
+                password = self._ask_password(attempt, problem, remove=remove)
+            except Exception as exc:          # a dialog error must never install
+                self._cleanup_sudo()
+                self._note(f"sudo dialog failed ({exc}); nothing was {noun}.",
+                           "err")
+                return False, {}
+            if password is None:
+                # Cancel or the window was closed: stop here.
+                self._cleanup_sudo()
+                self._note(f"Cancelled: nothing was {noun}.", "warn")
+                return False, {}
+            if not password:
+                # Empty entry counts as a wrong try: say so and ask again.
+                self._cleanup_sudo()
+                problem = "Enter your password."
+                if attempt < SUDO_TRIES:
+                    self._note(
+                        f"sudo: empty password (attempt {attempt} of "
+                        f"{SUDO_TRIES}); try again.", "warn")
+                continue
+            env = self._sudo_env(password)
+            rc, _ = run_capture(["sudo", "-A", "-v"], timeout=120,
+                                env=dict(os.environ, **env))
+            if rc == 0:
+                self._note("sudo granted for this run (apt rows will not ask again).", "ok")
+                return True, env
+            self._cleanup_sudo()
+            problem = "That password was not accepted."
+            if attempt < SUDO_TRIES:
+                self._note(
+                    f"sudo: password not accepted (attempt {attempt} of "
+                    f"{SUDO_TRIES}); try again.", "warn")
+
+        self._note(f"sudo not granted after {SUDO_TRIES} attempts: nothing was "
+                   f"{noun}.", "warn")
+        return False, {}
+
+    def _sudo_env(self, password):
+        """A PATH with a sudo wrapper and an askpass helper, both temporary."""
+        state = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state"))
+        base = state / f"hdf-sudo-{os.getpid()}"
+        base.mkdir(parents=True, exist_ok=True)
+        os.chmod(base, 0o700)
+        bin_dir = base / "bin"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(bin_dir, 0o700)
+        helper = base / "askpass"
+        helper.write_text('#!/bin/sh\nprintf "%s\\n" "$HDF_SUDO_PASS"\n',
+                          encoding="utf-8")
+        helper.chmod(0o700)
+        real_sudo = shutil.which("sudo") or "/usr/bin/sudo"
+        wrapper = bin_dir / "sudo"
+        # The manifest rows' `sudo` has no -A; add it only when missing, and
+        # never next to -n (non-interactive probes must stay non-interactive).
+        wrapper.write_text(
+            '#!/bin/sh\n'
+            f'for a in "$@"; do\n'
+            '  case "$a" in -A|-n|-N|-K|-k) exec ' + real_sudo + ' "$@" ;; esac\n'
+            'done\n'
+            f'exec {real_sudo} -A "$@"\n',
+            encoding="utf-8")
+        wrapper.chmod(0o700)
+        self._register_cleanup(base)
+        return {
+            "HDF_SUDO_PASS": password,
+            "SUDO_ASKPASS": str(helper),
+            "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", ""),
+        }
+
+    def _cleanup_sudo(self):
+        base = getattr(self, "_sudo_dir", None)
+        if base is not None:
+            shutil.rmtree(base, ignore_errors=True)
+            self._sudo_dir = None
+
+    def _register_cleanup(self, base):
+        """Remove the temporary sudo dir even if the window is closed mid-run."""
+        self._sudo_dir = base
+        atexit.register(shutil.rmtree, base, True)
+
+    def _ask_password(self, attempt, problem="", remove=False):
+        """Ask for the sudo password in the installer's own dialog.
+
+        Returns the typed text, or None when the user cancels (Escape, Close
+        or the Cancel button) — the caller then installs or removes nothing.
+        """
+        win = tk.Toplevel(self.root)
+        win.title("Hassan dotfiles — sudo password")
+        win.transient(self.root)
+        win.grab_set()
+        win.resizable(False, False)
+        body = ttk.Frame(win, padding=14)
+        body.pack(fill="both", expand=True)
+        action = "remove" if remove else "install"
+        ttk.Label(body, text=(
+            f"Some selected rows {action} apt packages and need sudo.\n"
+            "Enter your login password once; it is used for this run only."),
+            justify="left").pack(anchor="w")
+        if problem:
+            ttk.Label(body, text=f"{problem}  Attempt {attempt} of {SUDO_TRIES}.",
+                      foreground="#b35900", justify="left").pack(anchor="w",
+                                                                pady=(6, 0))
+        value = tk.StringVar()
+        entry = ttk.Entry(body, textvariable=value, show="*", width=38)
+        entry.pack(fill="x", pady=(10, 10))
+        entry.focus_set()
+        buttons = ttk.Frame(body)
+        buttons.pack(fill="x")
+        result = {"value": None}
+
+        def ok(_event=None):
+            result["value"] = value.get()
+            win.destroy()
+
+        def cancel(_event=None):
+            win.destroy()
+
+        ttk.Button(buttons, text="Cancel", command=cancel).pack(side="right")
+        ttk.Button(buttons, text="Continue", command=ok).pack(side="right", padx=(0, 6))
+        win.bind("<Return>", ok)
+        win.bind("<Escape>", cancel)
+        win.protocol("WM_DELETE_WINDOW", cancel)
+        win.update_idletasks()
+        # Keep the dialog over the installer window.
+        x = self.root.winfo_rootx() + max(0, (self.root.winfo_width() - win.winfo_reqwidth()) // 2)
+        y = self.root.winfo_rooty() + max(0, (self.root.winfo_height() - win.winfo_reqheight()) // 3)
+        win.geometry(f"+{x}+{y}")
+        self.root.wait_window(win)
+        return result["value"]
+
+    # -- event pump --
+
+    def _note(self, text, tag=None):
+        self.log.configure(state="normal")
+        if text:
+            self.log.insert("end", text + "\n", tag or ())
+        self.log.see("end")
+        self.log.configure(state="disabled")
+
+    def _drain(self):
+        try:
+            while True:
+                kind, a, b, c, *rest = self.events.get_nowait()
+                if kind == "status":
+                    a.status_label.configure(
+                        text=b, foreground="#1a7f37" if c is True
+                        else "#b35900" if c is False else "#666")
+                elif kind == "line":
+                    tag = ("err" if "[err" in a or "[fail" in a
+                           else "warn" if "[warn" in a
+                           else "ok" if "[ ok ]" in a else None)
+                    self._note(a, tag)
+                elif kind == "done":
+                    self._finish(a, b, c, rest[0] if rest else False)
+        except queue.Empty:
+            pass
+        self.root.after(80, self._drain)
+
+    def _finish(self, rc, marker, dry, remove=False):
+        self.running = False
+        self._cleanup_sudo()
+        try:
+            marker.unlink()
+        except OSError:
+            pass
+        self._set_running(False)
+        self.status.configure(
+            text=("preview finished" if dry else "finished")
+            + f" (exit {rc})")
+        self._note("")
+        if dry:
+            self._note("Preview only: nothing was changed.", "ok")
+        elif rc == 0:
+            self._note("All selected items removed." if remove
+                       else "All selected items installed.", "ok")
+        else:
+            self._note("Finished with failures; see the [err]/[fail] lines above.",
+                       "err")
+        self.refresh_statuses()
+
+
+# --- headless ------------------------------------------------------------------
+
+def print_rows():
+    rows = build_rows()
+    group = None
+    for row in rows:
+        if row.group != group:
+            group = row.group
+            print(f"\n{group}")
+        text, ok = row.status_fn()
+        mark = "x" if ok is True else " " if ok is None else "-"
+        print(f"  [{mark}] {row.label:<42} {text}")
+
+
+def main(argv):
+    if "--check" in argv:
+        print_rows()
+        return 0
+    if tk is None:
+        print("hdf-installer: tkinter is not installed; use the terminal menu: "
+              "bash bin/hdf", file=sys.stderr)
+        return 1
+    if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        print("hdf-installer: no display; use the terminal menu: bash bin/hdf",
+              file=sys.stderr)
+        return 1
+    if not RUNNER.is_file():
+        print(f"hdf-installer: missing {RUNNER}", file=sys.stderr)
+        return 1
+    # Tk asks XIM for an input context as soon as the first Entry exists. With
+    # XMODIFIERS=@im=ibus inherited from the session and ibus not answering the
+    # XIM request, that call blocks forever and the window never appears.
+    # Turning XIM off keeps every widget working (ibus still handles typing).
+    if os.environ.get("XMODIFIERS") or os.environ.get("XIM"):
+        os.environ.pop("XIM", None)
+        os.environ["XMODIFIERS"] = "@im=none"
+    root = tk.Tk()
+    app = Installer(root)
+    root.protocol("WM_DELETE_WINDOW",
+                  lambda: (root.destroy() if not app.running
+                           else messagebox.showinfo(
+                               "Busy",
+                               "An install or uninstall is still running. Wait for it to finish.")))
+    root.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

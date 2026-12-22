@@ -1,0 +1,77 @@
+# remove: name<TAB>kind<TAB>remove<TAB>note.
+#
+# The uninstall half of manifest/packages.tsv: one explicit recipe per row,
+# read by lib/remove.sh (bin/hdf-install-run --uninstall). `-` in the remove
+# column means "nothing to remove" and the note says why.
+#
+# Why recipes and not "reverse the install command": an apt row installs a
+# package whose name is not the row name (`docker` -> docker.io, `fd-find` ->
+# fd-find), and some rows add an apt list and keyring before installing, so a
+# removal has to delete those too. An explicit, auditable line per row is the
+# only form that can be read and checked. Rows are processed in REVERSE order
+# (last manifest line first) so dependents go before what they depend on: npm
+# tools before nodejs, pipx apps before pipx, uv tools before uv.
+#
+# What is never removed here: your keys (secrets/), backups, app data in Docker
+# volumes, and the checkout itself. Rows that would break this repo or the OS
+# (`git`, `curl`, `python3`) are kept on purpose and say so.
+whiptail	apt	sudo apt-get remove -y whiptail	the terminal menu (bin/hdf) needs it
+git	apt	-	kept: this checkout needs git
+curl	apt	-	kept: several install steps use curl
+nushell	apt	sudo apt-get remove -y nushell; sudo rm -f /etc/apt/sources.list.d/fury-nushell.list /etc/apt/keyrings/fury-nushell.gpg	package plus the apt list and keyring this repo added
+wezterm-nightly	apt	sudo apt-get remove -y wezterm-nightly; sudo rm -f /etc/apt/sources.list.d/wezterm.list /usr/share/keyrings/wezterm-fury.gpg	package plus the apt list and keyring this repo added
+ripgrep	apt	sudo apt-get remove -y ripgrep	-
+fd-find	apt	sudo apt-get remove -y fd-find	-
+bat	apt	sudo apt-get remove -y bat	-
+eza	apt	sudo apt-get remove -y eza	-
+ffmpeg	apt	sudo apt-get remove -y ffmpeg	-
+yt-dlp	apt	sudo apt-get remove -y yt-dlp	-
+imagemagick	apt	sudo apt-get remove -y imagemagick	-
+starship	custom	rm -f "$HOME/.local/bin/starship"	only the copy this repo installed under ~/.local/bin
+zoxide	apt	sudo apt-get remove -y zoxide	-
+zsh	apt	if getent passwd "$USER" | cut -d: -f7 | grep -qx "$(command -v zsh)"; then echo 'zsh is your login shell; kept'; else sudo apt-get remove -y zsh; fi	kept when it is your login shell
+nodejs	apt	sudo apt-get remove -y nodejs; sudo rm -f /etc/apt/sources.list.d/nodesource.list /etc/apt/keyrings/nodesource.gpg	package plus the NodeSource list and keyring this repo added
+python3	apt	-	kept: the system and these scripts need python3
+gh	apt	sudo apt-get remove -y gh	-
+pnpm	npm-global	npm uninstall -g pnpm	-
+wrangler	npm-global	npm uninstall -g wrangler	-
+uv	custom	rm -f "$HOME/.local/bin/uv" "$HOME/.local/bin/uvx"; rm -rf "$HOME/.local/share/uv"	uv tools and venvs are removed by their own rows first
+claude	npm-global	npm uninstall -g @anthropic-ai/claude-code	-
+codex	npm-global	npm uninstall -g @openai/codex	-
+gemini	npm-global	npm uninstall -g @google/gemini-cli	-
+antigravity	custom	rm -f "$HOME/.local/bin/agy"	-
+opencode	custom	rm -rf "$HOME/.opencode"	self-contained install; your OpenCode config is a link and stays
+qwen	custom	rm -f "$HOME/.local/bin/qwen"; rm -rf "$HOME/.local/lib/qwen-code"	wrapper and its lib; ~/.qwen settings are a link and stay
+commandcode	npm-global	npm uninstall -g command-code	-
+mimo	custom	rm -rf "$HOME/.mimocode"	-
+context7-mcp	custom	npm uninstall --prefix "$HOME/.local/share/apex-ai/npm" @upstash/context7-mcp; rm -f "$HOME/.local/bin/context7-mcp"	package plus its shim
+playwright-mcp	custom	npm uninstall --prefix "$HOME/.local/share/apex-ai/npm" @playwright/mcp; rm -f "$HOME/.local/bin/playwright-mcp"	package plus its shim
+chrome-devtools-mcp	custom	npm uninstall --prefix "$HOME/.local/share/apex-ai/npm" chrome-devtools-mcp; rm -f "$HOME/.local/bin/chrome-devtools-mcp"	package plus its shim
+serena	custom	UV_TOOL_DIR="$HOME/.local/share/apex-ai/uv-tools" UV_TOOL_BIN_DIR="$HOME/.local/share/apex-ai/bin" uv tool uninstall serena-agent || true; rm -f "$HOME/.local/bin/serena"	uv tool plus its shim
+brave-search-mcp-server	npm-global	npm uninstall -g @brave/brave-search-mcp-server	-
+github-mcp-server	custom	rm -f "$HOME/.local/bin/github-mcp-server"	-
+pipx	apt	sudo apt-get remove -y pipx	launcher only; app venvs are removed by their own rows
+whisper	custom	pipx uninstall whisper-ctranslate2 || true; rm -f "$HOME/.local/bin/whisper-ctranslate2"	venv plus its shim; downloaded models stay in ~/.cache
+litellm	custom	pipx uninstall litellm || true	stop the proxy service first (its own row does that)
+research-python	custom	rm -rf "$HOME/.local/share/hdf/research-venv"	the venv only
+aegis-integrity	custom	pipx uninstall aegis-integrity || true	-
+content-integrity-mcp	custom	rm -rf "$HOME/.local/share/hdf/content-integrity-venv" "$HOME/.local/share/hdf/ai-detectors-venv"; rm -f "$HOME/.local/bin/ai-detect" "$HOME/.local/bin/content-integrity-mcp"	both venvs plus the classifier CLI and shim
+vale	custom	rm -f "$HOME/.local/bin/vale"	-
+lychee	custom	rm -f "$HOME/.local/bin/lychee"	-
+siteone-crawler	custom	rm -f "$HOME/.local/bin/siteone-crawler"	-
+lighthouse	npm-global	npm uninstall -g lighthouse	-
+unlighthouse	npm-global	npm uninstall -g unlighthouse	-
+psi	npm-global	npm uninstall -g psi	-
+linkinator	npm-global	npm uninstall -g linkinator	-
+sdtt	npm-global	npm uninstall -g structured-data-testing-tool	-
+pa11y	npm-global	npm uninstall -g pa11y	-
+html-validate	npm-global	npm uninstall -g html-validate	-
+analytics-mcp	custom	pipx uninstall analytics-mcp || true	-
+openserp	custom	rm -f "$HOME/.local/bin/openserp"	-
+limelit	custom	rm -f "$HOME/.local/bin/limelit"	-
+mitmproxy	custom	rm -rf "$HOME/.local/opt/venv-mitm"; rm -f "$HOME/.local/bin/mitmdump"	venv plus its link
+codoseo	custom	rm -f "$HOME/.local/bin/codoseo"	-
+seo-cli	npm-global	npm uninstall -g seo	-
+canonry	npm-global	npm uninstall -g @canonry/canonry	-
+docker	apt	sudo apt-get remove -y docker.io	containers, images and volumes are kept; app folders are removed by their own rows
+docker-compose	apt	sudo apt-get remove -y docker-compose-v2	-

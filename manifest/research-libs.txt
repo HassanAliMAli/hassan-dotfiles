@@ -1,0 +1,51 @@
+# research-libs: Python packages for the research venv
+# (~/.local/share/hdf/research-venv), installed by scripts/install-research-libs.
+#
+# One package per line; `#` starts a comment; an optional `==version` pin is
+# honoured as written. Nothing is pinned here on purpose: the venv is refreshed
+# with `--upgrade` so a machine follows upstream instead of freezing whatever
+# was current when this file was written.
+#
+# Keep this list lean. These are the libraries the research and content
+# workflows actually use; a package nobody imports is a download and an update
+# check on every run for nothing.
+
+# Data and numbers
+pandas            # tables, time series, CSV/Excel reading
+numpy             # arrays and maths under pandas and the others
+scipy             # statistics and optimisation
+statsmodels       # regressions, seasonality, statistical tests
+
+# Charts
+matplotlib        # the default plotting library for reports and decks
+
+# Web and APIs
+requests          # the simple HTTP client nearly every script starts with
+httpx             # async HTTP, for anything that fetches many URLs
+beautifulsoup4    # HTML parsing
+lxml              # fast parser behind BeautifulSoup and pandas.read_html
+trafilatura       # clean article text from a page (research and SEO work)
+
+# Files and output
+openpyxl          # .xlsx read/write
+python-dotenv     # .env loading for local scripts
+rich              # readable terminal tables and progress
+tabulate          # quick markdown/plain tables
+pillow            # image resizing and format conversion for content
+
+# Media
+moviepy           # cutting and assembling video clips in Python
+
+# Finance and markets (backtests, market data)
+yfinance          # free daily market data
+ccxt              # exchange APIs for crypto data and paper trading
+
+# SEO and content (free-first stack: no Ahrefs/Semrush subscription)
+advertools        # crawl sites, parse robots/sitemaps, build SERP and keyword tables
+pytrends          # Google Trends interest over time, related and rising queries
+textstat          # readability scores (Flesch, Gunning Fog) for content checks
+langdetect        # language detection for multilingual content batches
+google-api-python-client   # official Google APIs: Search Console (webmasters v3 / searchconsole v1)
+google-auth-oauthlib       # OAuth flow for Google Search Console / GA4 access
+google-analytics-data      # GA4 Data API (same API the GA4 MCP calls)
+waybackpy                  # Wayback Machine snapshots: content/link history checks

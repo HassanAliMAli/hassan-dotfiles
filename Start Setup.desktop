@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Hassan Dotfiles Installer
+Comment=Pick the tools to install, one by one, with the mouse
+Exec=bash -c "cd -- \"\\$(dirname -- \"\\$1\")\" && exec bin/hdf-setup" _ %k
+Icon=system-software-install
+Terminal=false
+Categories=System;Settings;

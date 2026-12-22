@@ -1,0 +1,19 @@
+[Unit]
+Description=LiteLLM Anthropic-protocol proxy for Claude Code and Claude Desktop
+After=network-online.target
+Wants=network-online.target
+# Bounds the restart loop. These two are [Unit] keys: in [Service] systemd 259
+# warns "Unknown key ... ignoring" and they do nothing.
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=%h/.config/litellm/run-proxy.sh
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=default.target

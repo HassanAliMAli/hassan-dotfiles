@@ -1,0 +1,35 @@
+# claude-mcp: name<TAB>json. {HOME} is expanded to $HOME at registration time.
+#
+# Claude Code does not read mcpServers from settings.json; it stores user-scope
+# servers in ~/.claude.json via `claude mcp add-json`. This manifest is the
+# tracked copy, registered by scripts/install-claude-mcp (the mcp step).
+#
+# The binaries these rows call are installed by the packages step (scripts/
+# install-mcp, scripts/install-github-mcp) and exposed on PATH by the shims step.
+# Keys stay in files: BRAVE_API_KEY_FILE is a path, never a value.
+brave-search	{"type":"stdio","command":"brave-search-mcp-server","args":["--transport","stdio"],"env":{"BRAVE_API_KEY_FILE":"{HOME}/.config/secrets/brave.key"}}
+playwright	{"type":"stdio","command":"playwright-mcp","args":["--headless","--isolated","--browser","chrome"]}
+apex-context7	{"type":"stdio","command":"context7-mcp","args":[]}
+apex-chrome-devtools	{"type":"stdio","command":"chrome-devtools-mcp","args":["--headless","--isolated","--no-usage-statistics"]}
+apex-serena	{"type":"stdio","command":"serena","args":["start-mcp-server","--project-from-cwd","--context","codex","--enable-web-dashboard","False","--open-web-dashboard","False","--agent-interface","tools"]}
+apex-github	{"type":"stdio","command":"github-mcp-server","args":["stdio"]}
+cloudflare	{"type":"http","url":"https://mcp.cloudflare.com/mcp"}
+# --- Local SEO servers (installed by the packages step; no key required) ------
+# These run entirely on this machine. The Docker-free ones are started by
+# scripts/install-seo-services (canonry, limelit, openserp); codoseo and seo mcp
+# are stdio servers the agent launches on demand. All of them are mirrored to
+# OpenCode by scripts/install-claude-mcp, so one row reaches both agents.
+canonry	{"type":"stdio","command":"canonry-mcp","args":[]}
+codoseo	{"type":"stdio","command":"codoseo","args":["mcp"]}
+openserp	{"type":"stdio","command":"openserp-mcp","args":["--stdio"],"env":{"OPENSERP_BASE_URL":"http://127.0.0.1:7000"}}
+limelit	{"type":"stdio","command":"limelit-run","args":["mcp","-config","{HOME}/.local/share/hdf/seo-stack/limelit/limelit.yaml"],"env":{"LIMELIT_DATA_DIR":"{HOME}/.local/share/hdf/seo-stack/limelit/data"}}
+seoskill	{"type":"stdio","command":"seo","args":["mcp","serve"]}
+# --- Local content-integrity servers (no key, no cloud) -----------------------
+# aegis-integrity: plagiarism, citation and AI-text checks on a document, plus a
+# local index for self-plagiarism. pipx-installed (packages step); aegis-mcp is
+# its stdio server. AGPL-3.0, runs offline.
+aegis-integrity	{"type":"stdio","command":"aegis-mcp","args":[]}
+# content-integrity: the umbrella server that also reaches the self-hosted apps
+# (noplag, plagcheck, veritext, searxng) and asks the local LLM for an
+# explanation. The launcher and its venv come from the packages step.
+content-integrity	{"type":"stdio","command":"content-integrity-mcp","args":[]}

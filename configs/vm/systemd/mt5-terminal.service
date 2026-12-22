@@ -1,0 +1,26 @@
+[Unit]
+Description=MetaTrader 5 terminal on desktop :99
+After=desktop-session.service
+Wants=desktop-session.service
+
+[Service]
+Type=simple
+User=ubuntu
+Environment=DISPLAY=:99
+Environment=WINEPREFIX=/home/ubuntu/.mt5hang
+Environment=WINEDEBUG=-all
+# MT5 self-update loop: on every start the terminal spawns
+# liveupdate\terminal64.exe /update and then exits. Under Wine the updater
+# never replaces terminal64.exe, exits 0 without relaunching the terminal, and
+# systemd restarts it — 17,566 restarts between 18 and 22 Dec 2026, and MT5
+# never reached a running state. Hiding the updater binary was not enough: the
+# terminal re-downloads it. Blocking the whole liveupdate path (a regular file
+# where the directory should be) stops the updater; build 6380 then stays up.
+# Remove this line to re-enable updates.
+ExecStartPre=-/bin/sh -c 'd="/home/ubuntu/.mt5hang/drive_c/users/ubuntu/AppData/Roaming/MetaQuotes/Terminal/D0E8209F77C8CF37AD8BF550E51FF075/liveupdate"; [ -d "$d" ] && rm -rf "$d"; [ -e "$d" ] || : > "$d"'
+ExecStart=/usr/bin/wine "/home/ubuntu/.mt5hang/drive_c/Program Files/MetaTrader 5/terminal64.exe"
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

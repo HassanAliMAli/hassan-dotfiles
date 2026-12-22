@@ -1,0 +1,338 @@
+#!/usr/bin/env bash
+# Register the MCP servers listed in manifest/claude-mcp.tsv for BOTH agents.
+#
+# Claude Code keeps user-scope servers in ~/.claude.json, not in settings.json,
+# so a fresh machine has none until they are added with `claude mcp add-json`.
+# OpenCode keeps them in mcp.servers of ~/.config/opencode/opencode.json, with a
+# different shape (local/remote, command as an array); scripts/opencode-mcp
+# converts and writes the same row there, so one manifest serves both agents.
+# This is that step, made idempotent: a server already registered is left alone.
+#
+# --only a,b registers just the named servers; the graphical installer lists
+# one row per server and must never touch the rest.
+#
+# --remove unregisters instead: the named servers are deleted from the Claude
+# user scope and from OpenCode's mcp.servers, and no other row is touched. A
+# server that is not registered is reported and is not a failure.
+#
+# `claude mcp add-json` refuses to replace an existing name, so a manifest edit
+# would silently never reach the live config. A registered server whose live
+# spec differs from the manifest is therefore removed and re-added; the manifest
+# is the source of truth.
+#
+# Nothing is installed here. The packages and shims steps install the binaries
+# these rows call; a missing binary shows up as a failed server in
+# `claude mcp list`, not as a registration failure.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MANIFEST="$REPO_ROOT/manifest/claude-mcp.tsv"
+OC_HELPER="$REPO_ROOT/scripts/opencode-mcp"
+DRY_RUN=0
+ONLY=""
+REMOVE=0
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --remove) REMOVE=1 ;;
+    --only) shift; ONLY="${1:-}" ;;
+    --only=*) ONLY="${1#--only=}" ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+    *) printf 'install-claude-mcp: unknown arg: %s\n' "$1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+# --only a,b: register just those servers. The GUI lists one row per server, so
+# a click must not register the whole manifest.
+_in_only() {
+  [ -z "$ONLY" ] && return 0
+  local item
+  local IFS=','
+  for item in $ONLY; do
+    [ "${item// /}" = "$1" ] && return 0
+  done
+  return 1
+}
+
+[ -f "$MANIFEST" ] || { printf 'install-claude-mcp: no manifest at %s\n' "$MANIFEST" >&2; exit 1; }
+[ -f "$OC_HELPER" ] || { printf 'install-claude-mcp: missing %s\n' "$OC_HELPER" >&2; exit 1; }
+# The claude CLI lives in ~/.npm-global/bin (or ~/.local/bin); a non-interactive
+# shell does not always have those on PATH yet, e.g. when this is run alone.
+for dir in "$HOME/.npm-global/bin" "$HOME/.local/bin"; do
+  [ -d "$dir" ] || continue
+  case ":$PATH:" in *":$dir:"*) ;; *) PATH="$dir:$PATH" ;; esac
+done
+export PATH
+# A removal must work after the claude package itself was uninstalled, so the
+# CLI is only required to register.
+if [ "$REMOVE" = 0 ] && ! command -v claude >/dev/null 2>&1; then
+  if [ "$DRY_RUN" = 1 ]; then
+    # A preview on a machine without the CLI yet (a fresh clone, CI) has
+    # nothing to compare against; the real run installs the CLI first.
+    printf 'install-claude-mcp: claude CLI is not installed yet; nothing to preview\n' >&2
+    exit 0
+  fi
+  printf 'install-claude-mcp: claude CLI is required\n' >&2
+  exit 1
+fi
+
+added=0 updated=0 present=0 failed=0 warned=0
+
+# _spec_state SPEC
+#
+# Compares one manifest spec with the user-scope registration stored in
+# ~/.claude.json. Prints, on one line:
+#   missing        not registered in the user scope
+#   match          registered with the same fields
+#   drift<TAB>JSON registered, but the live spec differs (JSON = live spec)
+#   invalid        the manifest row is not valid JSON (caller reports it)
+#
+# Only the fields a manifest row can carry are compared (type, command, args,
+# url, headers, env); an empty `env` Claude adds on its own is ignored.
+# Read-only: this never writes ~/.claude.json.
+_spec_state() {
+  python3 -I -c 'import json, os, sys
+want_raw = sys.argv[1]
+try:
+    want = json.loads(want_raw)
+except ValueError:
+    print("invalid")
+    sys.exit(0)
+
+def norm(spec):
+    if not isinstance(spec, dict):
+        return None
+    kind = spec.get("type") or ("http" if spec.get("url") else "stdio")
+    if kind in ("http", "sse"):
+        out = {"type": kind, "url": spec.get("url") or ""}
+        headers = spec.get("headers") or {}
+        if headers:
+            out["headers"] = headers
+        return out
+    out = {"type": "stdio", "command": spec.get("command") or "",
+           "args": list(spec.get("args") or [])}
+    env = spec.get("env") or {}
+    if env:
+        out["env"] = env
+    return out
+
+path = os.path.join(os.environ.get("HOME", ""), ".claude.json")
+try:
+    with open(path, encoding="utf-8") as fh:
+        live = (json.load(fh) or {}).get("mcpServers") or {}
+except (OSError, ValueError):
+    live = {}
+name = sys.argv[2]
+if name not in live:
+    print("missing")
+elif norm(live[name]) == norm(want):
+    print("match")
+else:
+    print("drift\t" + json.dumps(norm(live[name]), sort_keys=True))
+' "$1" "$2" 2>/dev/null || printf 'missing\n'
+}
+
+# _spec_command SPEC
+#
+# Echoes the `command` field of a stdio server spec, or nothing. Used to warn
+# when a server is registered but its binary is not installed: the registration
+# would succeed and the server would then fail on every connection, which is a
+# confusing way to learn the packages step did not finish.
+_spec_command() {
+  python3 -I -c 'import json,sys
+try:
+    print(json.loads(sys.argv[1]).get("command") or "")
+except ValueError:
+    pass' "$1" 2>/dev/null || true
+}
+
+# _warn_dependencies NAME SPEC
+#
+# Registers a warning, never a failure, for the two dependency shapes a row can
+# have: a binary on PATH, and a `--project` directory.
+_warn_dependencies() {
+  local name="$1" spec="$2" cmd project
+  cmd="$(_spec_command "$spec")"
+  if [ -n "$cmd" ] && ! command -v "$cmd" >/dev/null 2>&1; then
+    printf '[warn] %s — command not on PATH yet: %s (packages step incomplete?)\n' "$name" "$cmd" >&2
+    warned=$((warned + 1))
+  fi
+  case "$spec" in
+    *'"--project"'*)
+      project="$(python3 -I -c 'import json,sys
+spec = json.loads(sys.argv[1])
+args = spec.get("args") or []
+if "--project" in args:
+    print(args[args.index("--project") + 1])' "$spec" 2>/dev/null || true)"
+      if [ -n "$project" ] && [ ! -d "$project" ]; then
+        printf '[warn] %s — project directory missing: %s (clone it before this server can start)\n' "$name" "$project" >&2
+        warned=$((warned + 1))
+      fi ;;
+  esac
+}
+
+oc_added=0 oc_present=0 oc_failed=0 oc_changed=0
+
+# _oc_sync NAME SPEC -> write the row into OpenCode's mcp.servers, unless an
+# identical entry is already there. Sets oc_added / oc_present / oc_failed and
+# oc_changed (an apply happened, so reload the running OpenCode afterwards).
+_oc_sync() {
+  local name="$1" raw="$2" state
+  state="$(python3 -I "$OC_HELPER" state "$name" "$raw" 2>/dev/null || printf 'missing\n')"
+  if [ "$state" = "match" ]; then
+    printf '[ ok ] %s — already registered in OpenCode\n' "$name"
+    oc_present=$((oc_present + 1))
+    return 0
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    if [ "$state" = "drift" ]; then
+      printf '+ opencode: replace mcp.servers.%s in ~/.config/opencode/opencode.json (entry drifted)\n' "$name"
+    else
+      printf '+ opencode: add mcp.servers.%s in ~/.config/opencode/opencode.json\n' "$name"
+    fi
+    oc_added=$((oc_added + 1))
+    return 0
+  fi
+  if python3 -I "$OC_HELPER" apply "$name" "$raw"; then
+    printf '[ ok ] %s — registered in OpenCode%s\n' "$name" "$([ "$state" = drift ] && echo ' (entry drifted, replaced)')"
+    oc_added=$((oc_added + 1))
+    oc_changed=1
+  else
+    printf '[fail] %s — OpenCode registration failed\n' "$name" >&2
+    oc_failed=$((oc_failed + 1))
+  fi
+}
+
+# --- removal path --------------------------------------------------------------
+# One row per named server: delete from Claude's user scope and OpenCode. An
+# absent registration is reported as ok (already gone), never as a failure.
+_remove_one() {
+  local name="$1" rc=0
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ claude mcp remove %s -s user\n' "$name"
+    printf '+ opencode: remove mcp.servers.%s\n' "$name"
+    return 0
+  fi
+  if command -v claude >/dev/null 2>&1; then
+    if claude mcp remove "$name" -s user >/dev/null 2>&1; then
+      printf '[ ok ] %s — removed from Claude Code\n' "$name"
+    else
+      printf '[ ok ] %s — not registered in Claude Code; nothing to remove\n' "$name"
+    fi
+  else
+    printf '[warn] %s — claude CLI absent; Claude registration left as is\n' "$name" >&2
+  fi
+  python3 -I "$OC_HELPER" remove "$name" || rc=1
+  return "$rc"
+}
+
+if [ "$REMOVE" = 1 ]; then
+  if [ -z "$ONLY" ]; then
+    printf 'install-claude-mcp: --remove needs --only a,b (name the servers)\n' >&2
+    exit 2
+  fi
+  removed=0
+  # Comma list -> one name per line; read keeps the loop in the main shell.
+  while IFS= read -r name; do
+    name="${name// /}"
+    [ -n "$name" ] || continue
+    _remove_one "$name" || failed=$((failed + 1))
+    removed=$((removed + 1))
+  done < <(printf '%s\n' "$ONLY" | tr ',' '\n')
+  verb="removed"
+  [ "$DRY_RUN" = 1 ] && verb="would remove"
+  printf 'install-claude-mcp: %d %s (Claude Code + OpenCode), %d failed\n' \
+    "$removed" "$verb" "$failed"
+  [ "$failed" -eq 0 ]
+  exit $?
+fi
+
+while IFS=$'\t' read -r name spec || [ -n "$name" ]; do
+  case "$name" in ''|'#'*) continue ;; esac
+  _in_only "$name" || continue
+  if [ -z "${spec:-}" ]; then
+    printf '[fail] malformed row: %s\n' "$name" >&2
+    failed=$((failed + 1))
+    continue
+  fi
+  # OpenCode first: the `continue`s below are Claude-side branches and must not
+  # skip it, so a server already in Claude still reaches OpenCode. It gets the
+  # raw row, because OpenCode expands {env:HOME} itself and a portable path
+  # keeps the tracked config identical on every machine.
+  _oc_sync "$name" "$spec"
+  # {HOME} keeps the manifest portable; the live Claude config needs a real path.
+  spec="${spec//\{HOME\}/$HOME}"
+
+  state_line="$(_spec_state "$spec" "$name")"
+  state="${state_line%%$'\t'*}"
+  live_spec="${state_line#*$'\t'}"
+
+  case "$state" in
+    invalid)
+      printf '[fail] %s — manifest spec is not valid JSON\n' "$name" >&2
+      failed=$((failed + 1))
+      continue ;;
+    match)
+      printf '[ ok ] %s — already registered\n' "$name"
+      present=$((present + 1))
+      _warn_dependencies "$name" "$spec"
+      continue ;;
+    drift)
+      if [ "$DRY_RUN" = 1 ]; then
+        printf '+ claude mcp remove %s -s user && claude mcp add-json --scope user %s %s\n' \
+          "$name" "$name" "$spec"
+        printf '       live differs: %s\n' "$live_spec"
+        updated=$((updated + 1))
+        _warn_dependencies "$name" "$spec"
+        continue
+      fi
+      # add-json will not replace an existing name, so remove first. A failed
+      # remove leaves the server in place; do not attempt the add then, or the
+      # add would report "already exists" and hide the real error.
+      if ! claude mcp remove "$name" -s user >/dev/null; then
+        printf '[fail] %s — claude mcp remove failed; registration left as is\n' "$name" >&2
+        failed=$((failed + 1))
+        continue
+      fi
+      if claude mcp add-json --scope user "$name" "$spec" >/dev/null; then
+        printf '[ ok ] %s — re-registered (live spec differed from manifest)\n' "$name"
+        updated=$((updated + 1))
+        _warn_dependencies "$name" "$spec"
+      else
+        printf '[fail] %s — claude mcp add-json failed after removing the old registration\n' "$name" >&2
+        failed=$((failed + 1))
+      fi
+      continue ;;
+  esac
+
+  # state is "missing": the server is not registered in the user scope at all.
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ claude mcp add-json --scope user %s %s\n' "$name" "$spec"
+    added=$((added + 1))
+    _warn_dependencies "$name" "$spec"
+    continue
+  fi
+  if claude mcp add-json --scope user "$name" "$spec" >/dev/null; then
+    printf '[ ok ] %s — registered\n' "$name"
+    added=$((added + 1))
+    _warn_dependencies "$name" "$spec"
+  else
+    printf '[fail] %s — claude mcp add-json failed\n' "$name" >&2
+    failed=$((failed + 1))
+  fi
+done <"$MANIFEST"
+
+if [ "$oc_changed" = 1 ] && command -v opencode >/dev/null 2>&1; then
+  opencode reload >/dev/null 2>&1 || \
+    printf '[warn] opencode reload failed; restart OpenCode to load the new MCP servers\n' >&2
+fi
+
+verb="registered"
+[ "$DRY_RUN" = 1 ] && verb="would register"
+printf 'install-claude-mcp: Claude Code %d %s, %d %s, %d already present; OpenCode %d %s, %d already present; %d failed, %d warnings\n' \
+  "$added" "$verb" "$updated" "$([ "$DRY_RUN" = 1 ] && printf 'would refresh' || printf 'refreshed on drift')" \
+  "$present" "$oc_added" "$verb" "$oc_present" \
+  "$((failed + oc_failed))" "$warned"
+[ "$((failed + oc_failed))" -eq 0 ]

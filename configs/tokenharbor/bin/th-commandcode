@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ -z "${TOKENHARBOR_API_KEY:-}" ]; then
+  TOKENHARBOR_API_KEY="$("$HOME/.config/tokenharbor/key-helper.sh")"
+  export TOKENHARBOR_API_KEY
+fi
+
+# Keep the Token Harbor profile off Command Code's backend. This also means it
+# does not depend on the Command Code account login.
+export CMD_LOCAL_ONLY=1
+
+exec commandcode "$@"

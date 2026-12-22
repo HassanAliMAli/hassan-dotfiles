@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# Install the Claude Code plugins listed in manifest/claude-plugins.tsv.
+#
+# `claude plugin install` needs the plugin's marketplace added first. Both calls
+# are idempotent (a second run says "already installed"/"already on disk"), so
+# this step can run on every bootstrap. It needs network access on a fresh
+# machine; when the plugin is already installed it does not.
+#
+# Installed plugins are not frozen: the marketplace is refreshed and each
+# plugin is updated to its latest published version, so `bootstrap.sh` keeps
+# them current instead of only installing once.
+#
+# Nothing is installed here beyond the plugins: the claude CLI comes from the
+# packages step, and this script only registers marketplaces and plugins.
+#
+# --remove uninstalls every plugin in the manifest and removes its marketplace.
+# Plugin data (--keep-data) is kept: the uninstall path must never delete a
+# user's own files. The CLI is required, because it owns the plugin cache.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MANIFEST="$REPO_ROOT/manifest/claude-plugins.tsv"
+DRY_RUN=0
+REMOVE=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    --remove) REMOVE=1 ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    *) printf 'install-claude-plugins: unknown arg: %s\n' "$arg" >&2; exit 2 ;;
+  esac
+done
+
+[ -f "$MANIFEST" ] || { printf 'install-claude-plugins: no manifest at %s\n' "$MANIFEST" >&2; exit 1; }
+# The claude CLI lives in ~/.npm-global/bin (or ~/.local/bin).
+for dir in "$HOME/.npm-global/bin" "$HOME/.local/bin"; do
+  [ -d "$dir" ] || continue
+  case ":$PATH:" in *":$dir:"*) ;; *) PATH="$dir:$PATH" ;; esac
+done
+export PATH
+if ! command -v claude >/dev/null 2>&1; then
+  if [ "$DRY_RUN" = 1 ]; then
+    # A preview on a machine without the CLI yet (a fresh clone, CI) has
+    # nothing to compare against; the real run installs the CLI first.
+    printf 'install-claude-plugins: claude CLI is not installed yet; nothing to preview\n' >&2
+    exit 0
+  fi
+  printf 'install-claude-plugins: claude CLI is required\n' >&2
+  exit 1
+fi
+
+added=0 present=0 failed=0
+
+# _installed PLUGIN_ID -> exit 0 when the plugin is installed in any scope.
+_installed() {
+  claude plugin list --json 2>/dev/null | python3 -I -c 'import json, sys
+want = sys.argv[1]
+try:
+    rows = json.load(sys.stdin)
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if any(isinstance(r, dict) and r.get("id") == want for r in rows) else 1)' "$1"
+}
+
+# _marketplace_known NAME -> exit 0 when the marketplace is already added.
+_marketplace_known() {
+  claude plugin marketplace list --json 2>/dev/null | python3 -I -c 'import json, sys
+want = sys.argv[1]
+try:
+    rows = json.load(sys.stdin)
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if any(isinstance(r, dict) and r.get("name") == want for r in rows) else 1)' "$1"
+}
+
+# --- removal path --------------------------------------------------------------
+if [ "$REMOVE" = 1 ]; then
+  removed=0; skipped=0; failed=0
+  markets=()
+  while IFS=$'\t' read -r market source plugin || [ -n "$market" ]; do
+    case "$market" in ''|'#'*) continue ;; esac
+    plugin_id="$plugin@$market"
+    case " ${markets[*]-} " in *" $market "*) ;; *) markets+=("$market") ;; esac
+    if ! _installed "$plugin_id"; then
+      printf '[ ok ] %s — not installed; nothing to remove\n' "$plugin_id"
+      skipped=$((skipped + 1))
+      continue
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
+      printf '+ claude plugin uninstall %s -y --keep-data\n' "$plugin_id"
+      removed=$((removed + 1))
+      continue
+    fi
+    if claude plugin uninstall "$plugin_id" -y --keep-data >/dev/null 2>&1; then
+      printf '[ ok ] %s — uninstalled (plugin data kept)\n' "$plugin_id"
+      removed=$((removed + 1))
+    else
+      printf '[fail] %s — claude plugin uninstall failed\n' "$plugin_id" >&2
+      failed=$((failed + 1))
+    fi
+  done < "$MANIFEST"
+  for market in "${markets[@]}"; do
+    if ! _marketplace_known "$market"; then
+      continue
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
+      printf '+ claude plugin marketplace remove %s\n' "$market"
+    elif claude plugin marketplace remove "$market" >/dev/null 2>&1; then
+      printf '[ ok ] marketplace %s removed\n' "$market"
+    else
+      printf '[warn] marketplace %s could not be removed (plugins may still use it)\n' "$market" >&2
+    fi
+  done
+  verb="uninstalled"
+  [ "$DRY_RUN" = 1 ] && verb="would uninstall"
+  printf 'install-claude-plugins: %d %s, %d already absent, %d failed\n' \
+    "$removed" "$verb" "$skipped" "$failed"
+  [ "$failed" -eq 0 ]
+  exit $?
+fi
+
+while IFS=$'\t' read -r market source plugin || [ -n "$market" ]; do
+  case "$market" in ''|'#'*) continue ;; esac
+  if [ -z "${source:-}" ] || [ -z "${plugin:-}" ]; then
+    printf '[fail] malformed row: %s\n' "$market" >&2
+    failed=$((failed + 1))
+    continue
+  fi
+  plugin_id="$plugin@$market"
+
+  if _installed "$plugin_id"; then
+    if [ "$DRY_RUN" = 1 ]; then
+      printf '+ claude plugin marketplace update %s && claude plugin update %s\n' \
+        "$market" "$plugin_id"
+      printf '[ ok ] %s — already installed (would update)\n' "$plugin_id"
+    elif ! claude plugin marketplace update "$market" >/dev/null 2>&1; then
+      # A stale catalog hides a new release, so the update below would report
+      # "up to date" for a version that is not. Say so instead of lying.
+      printf '[warn] %s — marketplace refresh failed; plugin not updated\n' "$plugin_id" >&2
+    elif claude plugin update "$plugin_id" --json >/dev/null 2>&1; then
+      printf '[ ok ] %s — up to date\n' "$plugin_id"
+    else
+      printf '[warn] %s — installed, but the update check failed\n' "$plugin_id" >&2
+    fi
+    present=$((present + 1))
+    continue
+  fi
+
+  if [ "$DRY_RUN" = 1 ]; then
+    if _marketplace_known "$market"; then
+      printf '+ claude plugin marketplace update %s\n' "$market"
+    else
+      printf '+ claude plugin marketplace add %s\n' "$source"
+    fi
+    printf '+ claude plugin install %s -y\n' "$plugin_id"
+    added=$((added + 1))
+    continue
+  fi
+
+  if ! _marketplace_known "$market"; then
+    if ! claude plugin marketplace add "$source" >/dev/null; then
+      printf '[fail] %s — claude plugin marketplace add %s failed\n' "$plugin_id" "$source" >&2
+      failed=$((failed + 1))
+      continue
+    fi
+  else
+    # Refresh the catalog so a new release is visible to `plugin install`.
+    claude plugin marketplace update "$market" >/dev/null 2>&1 || true
+  fi
+  if claude plugin install "$plugin_id" -y --json >/dev/null 2>&1; then
+    printf '[ ok ] %s — installed\n' "$plugin_id"
+    added=$((added + 1))
+  else
+    printf '[fail] %s — claude plugin install failed\n' "$plugin_id" >&2
+    failed=$((failed + 1))
+  fi
+done < "$MANIFEST"
+
+verb="installed"
+[ "$DRY_RUN" = 1 ] && verb="would install"
+printf 'install-claude-plugins: %d %s, %d already present, %d failed\n' "$added" "$verb" "$present" "$failed"
+[ "$failed" -eq 0 ]

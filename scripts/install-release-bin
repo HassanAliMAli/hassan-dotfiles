@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# Install a single-binary tool from its GitHub release into ~/.local/bin.
+#
+# These tools publish no apt package we can trust (or their apt package is old),
+# and a release tarball needs no sudo, so the bootstrap never has to ask for a
+# password for them. The version is never pinned: `latest` is resolved on every
+# run, so a bootstrap follows upstream instead of freezing one release.
+#
+# Usage:
+#   install-release-bin <name>            install or update
+#   install-release-bin <name> --dry-run  print what would happen
+#   install-release-bin <name> --stale    exit 0 when a newer release exists
+#   install-release-bin --list            print the known tool names
+#
+# Known tools (name -> GitHub repo):
+#   vale             errata-ai/vale              prose linter
+#   lychee           lycheeverse/lychee          link checker
+#   siteone-crawler  janreges/siteone-crawler    free site crawler (SEO audit)
+#   openserp         karust/openserp             self-hosted SERP API + CLI
+#   limelit          limelit-co/open             AI-visibility tracker (AEO/GEO) + MCP
+#   codoseo          SafrowLabs/CodoSEO          Rust SEO/GEO crawler + MCP
+#
+# The binary lands in ~/.local/bin (already on PATH for the shell configs this
+# repo links). Nothing is installed when the tool is already at the latest tag.
+set -euo pipefail
+
+BIN_DIR="$HOME/.local/bin"
+DRY_RUN=0
+STALE_ONLY=0
+NAME=""
+
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    --stale) STALE_ONLY=1 ;;
+    --list) printf '%s\n' vale lychee siteone-crawler openserp limelit codoseo; exit 0 ;;
+    -h | --help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) printf 'install-release-bin: unknown option: %s\n' "$arg" >&2; exit 2 ;;
+    *) NAME="$arg" ;;
+  esac
+done
+
+[ -n "$NAME" ] || { printf 'install-release-bin: usage: install-release-bin <name> [--dry-run|--stale]\n' >&2; exit 2; }
+
+# arch -> the token each project uses in its asset names.
+case "$(uname -m)" in
+  x86_64 | amd64) ARCH=x86_64 ;;
+  aarch64 | arm64) ARCH=aarch64 ;;
+  *) printf 'install-release-bin: unsupported architecture: %s\n' "$(uname -m)" >&2; exit 1 ;;
+esac
+
+case "$NAME" in
+  vale)
+    REPO=errata-ai/vale
+    if [ "$ARCH" = aarch64 ]; then ASSET_RE='vale_[0-9.]+_Linux_arm64\.tar\.gz$'
+    else ASSET_RE='vale_[0-9.]+_Linux_64-bit\.tar\.gz$'; fi
+    BINARY=vale ;;
+  lychee)
+    REPO=lycheeverse/lychee
+    ASSET_RE="lychee-${ARCH}-unknown-linux-gnu\\.tar\\.gz$"
+    # The archive extracts to lychee-<arch>-unknown-linux-gnu/lychee, not to
+    # a bare lychee at the top level.
+    BINARY="lychee-${ARCH}-unknown-linux-gnu/lychee" ;;
+  siteone-crawler)
+    REPO=janreges/siteone-crawler
+    if [ "$ARCH" = aarch64 ]; then ASSET_RE='siteone-crawler-v[0-9.]+-linux-arm64\.tar\.gz$'
+    else ASSET_RE='siteone-crawler-v[0-9.]+-linux-x64\.tar\.gz$'; fi
+    BINARY=siteone-crawler/siteone-crawler ;;
+  openserp)
+    # Asset names use Go's GOARCH (amd64/arm64), not uname's x86_64.
+    REPO=karust/openserp
+    if [ "$ARCH" = aarch64 ]; then GOARCH=arm64; else GOARCH=amd64; fi
+    ASSET_RE="openserp-linux-${GOARCH}-[0-9.]+\\.tgz$"
+    BINARY=openserp ;;
+  limelit)
+    REPO=limelit-co/open
+    if [ "$ARCH" = aarch64 ]; then GOARCH=arm64; else GOARCH=amd64; fi
+    ASSET_RE="limelit_linux_${GOARCH}\\.tar\\.gz$"
+    BINARY=limelit ;;
+  codoseo)
+    REPO=SafrowLabs/CodoSEO
+    # Newer builds are musl-static, the first stable release is glibc-linked;
+    # either works on this machine, so take whichever the release ships.
+    ASSET_RE="codoseo-v[0-9.]+(-rc\\.[0-9]+)?-${ARCH}-unknown-linux-(gnu|musl)\\.tar\\.gz$"
+    BINARY=codoseo ;;
+  *)
+    printf 'install-release-bin: unknown tool: %s (try --list)\n' "$NAME" >&2
+    exit 2 ;;
+esac
+
+command -v curl >/dev/null 2>&1 || { printf 'install-release-bin: curl is required\n' >&2; exit 1; }
+
+# _release NAME REPO ASSET_RE -> prints "TAG<TAB>URL" for the newest release.
+_release() {
+  curl -fsSL "https://api.github.com/repos/$2/releases/latest" \
+    | ASSET_RE="$3" python3 -I -c 'import json, os, re, sys
+data = json.load(sys.stdin)
+tag = data.get("tag_name") or ""
+# Keep a pre-release suffix: limelit and codoseo only ship -rc.N tags, and
+# dropping it would make every new rc look like the version already installed.
+match = re.search(r"\d+(?:\.\d+)+(?:-[A-Za-z]+\.[0-9]+)?", tag)
+tag = match.group(0) if match else tag.lstrip("v")
+pattern = re.compile(os.environ["ASSET_RE"])
+for asset in data.get("assets") or []:
+    if pattern.search(asset.get("name") or ""):
+        print(tag + "\t" + asset["browser_download_url"])
+        break
+else:
+    sys.exit("no asset matching " + os.environ["ASSET_RE"] + " in the latest release")'
+}
+
+line="$(_release "$NAME" "$REPO" "$ASSET_RE")" || exit 1
+TAG="${line%%$'\t'*}"
+URL="${line#*$'\t'}"
+
+# _installed_version -> the tool's own version string, or nothing.
+_installed_version() {
+  case "$NAME" in
+    vale) command -v vale >/dev/null 2>&1 && vale --version 2>/dev/null | awk '{print $2}' ;;
+    lychee) command -v lychee >/dev/null 2>&1 && lychee --version 2>/dev/null | awk '{print $2}' ;;
+    siteone-crawler) command -v siteone-crawler >/dev/null 2>&1 \
+      && siteone-crawler --version 2>/dev/null | tr -d '\033' | sed 's/\[[0-9;]*m//g' | awk '{print $2}' ;;
+    openserp) command -v openserp >/dev/null 2>&1 && openserp --version 2>/dev/null | awk '{print $3}' ;;
+    limelit) command -v limelit >/dev/null 2>&1 && limelit version 2>/dev/null | awk '{print $1}' ;;
+    codoseo) command -v codoseo >/dev/null 2>&1 && codoseo --version 2>/dev/null | awk '{print $2}' ;;
+  esac
+}
+
+installed="$(_installed_version || true)"
+installed="${installed#v}"
+
+if [ "$STALE_ONLY" = 1 ]; then
+  # No installed copy is the packages engine's "install" case, not "stale".
+  [ -n "$installed" ] || exit 1
+  case "$installed" in
+    "$TAG" | "$TAG".*) exit 1 ;;
+    *) exit 0 ;;
+  esac
+fi
+
+# siteone-crawler reports a build suffix (2.5.1.20260627), so a prefix match on
+# the release tag counts as current.
+case "$installed" in
+  "$TAG" | "$TAG".*)
+    printf '[ ok ] %s %s — already the latest release\n' "$NAME" "$TAG"
+    exit 0 ;;
+esac
+
+if [ "$DRY_RUN" = 1 ]; then
+  printf '+ download %s %s from %s\n+ install %s into %s\n' "$NAME" "$TAG" "$URL" "$BINARY" "$BIN_DIR"
+  exit 0
+fi
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL "$URL" -o "$tmp/release.tar.gz"
+tar -xzf "$tmp/release.tar.gz" -C "$tmp"
+if [ ! -f "$tmp/$BINARY" ]; then
+  printf 'install-release-bin: %s not found in the %s archive\n' "$BINARY" "$NAME" >&2
+  exit 1
+fi
+install -d -m 755 "$BIN_DIR"
+install -m 755 "$tmp/$BINARY" "$BIN_DIR/$(basename "$BINARY")"
+printf 'installed %s %s -> %s\n' "$NAME" "$TAG" "$BIN_DIR/$(basename "$BINARY")"

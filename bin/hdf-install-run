@@ -1,0 +1,446 @@
+#!/usr/bin/env bash
+# Install exactly what you ask for, one item at a time.
+#
+# This is the single code path behind the graphical installer (bin/hdf-installer)
+# and the terminal one-liner. The GUI only decides *what* to install; this script
+# decides *how*, in a safe order, and reports per-item results.
+#
+# Nothing here installs "everything": every flag names a group or an item, and
+# with no flags it prints the usage and changes nothing.
+#
+#   --packages a,b,c     install these rows from manifest/packages.tsv only
+#   --links              apply file links (shell, git, agents, knowledge)
+#   --link-filter LIST   with --links: only targets matching these paths/prefixes
+#   --skills             fetch and copy the agent skill packs
+#   --skill-repo OWNER/R fetch just these skill repositories
+#   --mcp NAME[,NAME]    register these always-on MCP servers (Claude + OpenCode)
+#   --mcp-optional NAME  register one key-gated MCP server (only if its key exists)
+#   --services           install and start the LiteLLM proxy unit
+#   --seo-services       install and start the native SEO daemons
+#   --seo-service NAME   start just these SEO daemons (canonry, limelit, ...)
+#   --stack-item NAME    prepare one app from manifest/seo-stack.tsv
+#   --content-item NAME  prepare one app from manifest/content-integrity.tsv
+#   --oracle             write ~/.config/hdf/oracle.conf and probe the VM
+#   --secrets            create key placeholders, report missing keys
+#   --plugins            install the Claude Code plugins
+#   --sudoers            let this user run the manifest's apt commands without a password
+#   --pull               fast-forward this checkout first (only a fast-forward)
+#   --uninstall          remove mode: the flags above select what to remove
+#   --dry-run            print every action, change nothing
+#   --marker FILE        write the exit status to FILE (the GUI polls this)
+#
+# Each group is skipped unless its flag is given, and a failing group never
+# stops the next one: the summary at the end names what failed.
+#
+# With --uninstall the same selection flags mean "remove this":
+#   --packages a,b     recipes from manifest/remove.tsv (reverse order)
+#   --links            unlink the file links (your backups stay on disk)
+#   --skill-repo R     delete that pack's clone, skills, links and assets
+#   --mcp / --mcp-optional  unregister from Claude Code and OpenCode
+#   --plugins          uninstall the Claude plugins and the OpenCode plugin
+#   --services         stop and disable litellm-proxy.service
+#   --seo-services / --seo-service  stop and disable the daemon units
+#   --stack-item / --content-item   stop the app and delete its clone
+#   --sudoers          delete the passwordless-apt drop-in
+# Keys (secrets), backups, Docker volumes and this checkout are never removed.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+export REPO_ROOT="$ROOT"
+DRY=0
+MARKER=""
+PULL=0
+UNINSTALL=0
+PACKAGES=""
+LINK_FILTER=""
+DO_LINKS=0 DO_SKILLS=0 DO_SERVICES=0 DO_SEO=0 DO_ORACLE=0 DO_SECRETS=0 DO_PLUGINS=0
+DO_SUDOERS=0
+MCP_ITEMS=() MCP_OPTIONAL_ITEMS=() SKILL_REPOS=() SEO_SERVICES=()
+STACK_ITEMS=() CONTENT_ITEMS=()
+LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/hdf/logs"
+
+usage() {
+  awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --packages) shift; PACKAGES="${1:-}" ;;
+    --packages=*) PACKAGES="${1#--packages=}" ;;
+    --links) DO_LINKS=1 ;;
+    --link-filter) shift; LINK_FILTER="${1:-}" ;;
+    --link-filter=*) LINK_FILTER="${1#--link-filter=}" ;;
+    --skills) DO_SKILLS=1 ;;
+    --skill-repo) shift; SKILL_REPOS+=("${1:-}") ;;
+    --skill-repo=*) SKILL_REPOS+=("${1#--skill-repo=}") ;;
+    --mcp) shift; MCP_ITEMS+=("${1:-}") ;;
+    --mcp=*) MCP_ITEMS+=("${1#--mcp=}") ;;
+    --mcp-optional) shift; MCP_OPTIONAL_ITEMS+=("${1:-}") ;;
+    --mcp-optional=*) MCP_OPTIONAL_ITEMS+=("${1#--mcp-optional=}") ;;
+    --services) DO_SERVICES=1 ;;
+    --seo-services) DO_SEO=1 ;;
+    --seo-service) shift; SEO_SERVICES+=("${1:-}") ;;
+    --seo-service=*) SEO_SERVICES+=("${1#--seo-service=}") ;;
+    --oracle) DO_ORACLE=1 ;;
+    --secrets) DO_SECRETS=1 ;;
+    --plugins) DO_PLUGINS=1 ;;
+    --sudoers) DO_SUDOERS=1 ;;
+    --stack-item) shift; STACK_ITEMS+=("${1:-}") ;;
+    --stack-item=*) STACK_ITEMS+=("${1#--stack-item=}") ;;
+    --content-item) shift; CONTENT_ITEMS+=("${1:-}") ;;
+    --content-item=*) CONTENT_ITEMS+=("${1#--content-item=}") ;;
+    --pull) PULL=1 ;;
+    --uninstall) UNINSTALL=1 ;;
+    --dry-run) DRY=1 ;;
+    --marker) shift; MARKER="${1:-}" ;;
+    --marker=*) MARKER="${1#--marker=}" ;;
+    -h|--help) usage; exit 0 ;;
+    *) printf 'hdf-install-run: unknown arg: %s\n' "$1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [ -z "$PACKAGES" ] && [ "${#STACK_ITEMS[@]}" -eq 0 ] && [ "${#CONTENT_ITEMS[@]}" -eq 0 ] \
+   && [ "${#MCP_ITEMS[@]}" -eq 0 ] && [ "${#MCP_OPTIONAL_ITEMS[@]}" -eq 0 ] \
+   && [ "${#SKILL_REPOS[@]}" -eq 0 ] && [ "${#SEO_SERVICES[@]}" -eq 0 ] \
+   && [ "$DO_LINKS$DO_SKILLS$DO_SERVICES$DO_SEO$DO_ORACLE$DO_SECRETS$DO_PLUGINS$DO_SUDOERS" = 00000000 ]; then
+  printf 'hdf-install-run: nothing selected\n\n' >&2
+  usage >&2
+  exit 2
+fi
+
+for dir in "$HOME/.local/bin" "$HOME/.npm-global/bin"; do
+  [ -d "$dir" ] || continue
+  case ":$PATH:" in *":$dir:"*) ;; *) PATH="$dir:$PATH" ;; esac
+done
+export PATH
+
+# Every child writes to the same log, so the GUI can show one transcript.
+mkdir -p "$LOG_DIR"
+if [ "$UNINSTALL" = 1 ]; then
+  LOG="$LOG_DIR/uninstall-$(date +%Y%m%d-%H%M%S).log"
+else
+  LOG="$LOG_DIR/install-$(date +%Y%m%d-%H%M%S).log"
+fi
+: >"$LOG"
+printf 'hdf-install-run: log %s\n' "$LOG"
+
+FAILED=()
+DONE=()
+
+section() {
+  printf '\n\033[1m== %s ==\033[0m\n' "$1"
+  printf '\n== %s ==\n' "$1" >>"$LOG"
+}
+
+# run_step LABEL CMD... — run one group, tee its output to the log, and record
+# the outcome instead of aborting the whole run.
+run_step() {
+  local label="$1"; shift
+  section "$label"
+  local rc=0
+  if "$@" 2>&1 | tee -a "$LOG"; then rc=0; else rc=${PIPESTATUS[0]}; fi
+  if [ "$rc" -eq 0 ]; then
+    DONE+=("$label")
+  else
+    FAILED+=("$label (exit $rc)")
+    printf '\033[31m[err ] %s failed (exit %d)\033[0m\n' "$label" "$rc" | tee -a "$LOG"
+  fi
+  return 0
+}
+
+# bootstrap_step STEP [ONLY] — the repo's own step, with the checkout untouched.
+bootstrap_step() {
+  local step="$1" only="${2:-}"
+  env HDF_STEPS="$step" HDF_YES=1 HDF_NO_PULL=1 HDF_DRY_RUN="$DRY" HDF_ONLY="$only" \
+    HDF_LINK_ONLY="$LINK_FILTER" HDF_UPDATE=0 bash "$ROOT/bootstrap.sh"
+}
+
+# --- uninstall -----------------------------------------------------------------
+# Same selection flags, opposite action. The order is the reverse of the install
+# order: things that depend on a tool go before the tool itself, so no removal
+# leaves a unit or an agent pointing at something that just disappeared. What is
+# never touched: keys in secrets/, backups under ~/.local/share/hdf/backups,
+# Docker volumes/containers/images, and this checkout.
+if [ "$UNINSTALL" = 1 ]; then
+  export DRY_RUN="$DRY"
+  # shellcheck source=../lib/log.sh
+  . "$ROOT/lib/log.sh"
+  # shellcheck source=../lib/remove.sh
+  . "$ROOT/lib/remove.sh"
+
+  if [ "$DO_PLUGINS" = 1 ]; then
+    if [ "$DRY" = 1 ]; then
+      run_step "claude plugins (remove)" bash "$ROOT/scripts/install-claude-plugins" --remove --dry-run
+      run_step "opencode plugins (remove)" bash "$ROOT/scripts/install-opencode-plugins" --remove --dry-run
+    else
+      run_step "claude plugins (remove)" bash "$ROOT/scripts/install-claude-plugins" --remove
+      run_step "opencode plugins (remove)" bash "$ROOT/scripts/install-opencode-plugins" --remove
+    fi
+  fi
+
+  for item in "${MCP_ITEMS[@]}"; do
+    [ -n "$item" ] || continue
+    if [ "$DRY" = 1 ]; then
+      run_step "mcp server: $item (remove)" bash "$ROOT/scripts/install-claude-mcp" --remove --only "$item" --dry-run
+      run_step "mcp server: $item (Claude Desktop)" bash "$ROOT/scripts/install-desktop-mcp" --remove "$item" --dry-run
+    else
+      run_step "mcp server: $item (remove)" bash "$ROOT/scripts/install-claude-mcp" --remove --only "$item"
+      run_step "mcp server: $item (Claude Desktop)" bash "$ROOT/scripts/install-desktop-mcp" --remove "$item"
+    fi
+  done
+  for item in "${MCP_OPTIONAL_ITEMS[@]}"; do
+    [ -n "$item" ] || continue
+    if [ "$DRY" = 1 ]; then
+      run_step "optional mcp: $item (remove)" bash "$ROOT/scripts/install-mcp-optional" --remove --only "$item" --dry-run
+    else
+      run_step "optional mcp: $item (remove)" bash "$ROOT/scripts/install-mcp-optional" --remove --only "$item"
+    fi
+  done
+
+  # Daemons and apps before the tools they run on.
+  for item in "${SEO_SERVICES[@]}"; do
+    [ -n "$item" ] || continue
+    if [ "$DRY" = 1 ]; then
+      run_step "seo daemon: $item (remove)" bash "$ROOT/scripts/install-seo-services" --remove --only "$item" --dry-run
+    else
+      run_step "seo daemon: $item (remove)" bash "$ROOT/scripts/install-seo-services" --remove --only "$item"
+    fi
+  done
+  if [ "$DO_SEO" = 1 ]; then
+    if [ "$DRY" = 1 ]; then
+      run_step "seo daemons (remove)" bash "$ROOT/scripts/install-seo-services" --remove --dry-run
+    else
+      run_step "seo daemons (remove)" bash "$ROOT/scripts/install-seo-services" --remove
+    fi
+  fi
+  if [ "$DO_SERVICES" = 1 ]; then
+    if [ "$DRY" = 1 ]; then
+      run_step "litellm proxy (remove)" bash "$ROOT/scripts/install-litellm-proxy" --remove --dry-run
+    else
+      run_step "litellm proxy (remove)" bash "$ROOT/scripts/install-litellm-proxy" --remove
+    fi
+  fi
+  for item in "${STACK_ITEMS[@]}"; do
+    [ -n "$item" ] || continue
+    if [ "$DRY" = 1 ]; then
+      run_step "seo app: $item (remove)" bash "$ROOT/scripts/install-seo-stack" --remove "$item" --dry-run
+    else
+      run_step "seo app: $item (remove)" bash "$ROOT/scripts/install-seo-stack" --remove "$item"
+    fi
+  done
+  for item in "${CONTENT_ITEMS[@]}"; do
+    [ -n "$item" ] || continue
+    if [ "$DRY" = 1 ]; then
+      run_step "content app: $item (remove)" bash "$ROOT/scripts/install-content-integrity" --remove "$item" --dry-run
+    else
+      run_step "content app: $item (remove)" bash "$ROOT/scripts/install-content-integrity" --remove "$item"
+    fi
+  done
+
+  # Skill packs: the clone, the copied folders, the symlinks and the runtime.
+  for item in "${SKILL_REPOS[@]}"; do
+    [ -n "$item" ] || continue
+    if [ "$DRY" = 1 ]; then
+      run_step "skills: $item (remove)" python3 -I "$ROOT/scripts/install-skills" --remove --repo "$item" --dry-run
+    else
+      run_step "skills: $item (remove)" python3 -I "$ROOT/scripts/install-skills" --remove --repo "$item"
+    fi
+    if [ "$item" = "AgriciDaniel/claude-seo" ]; then
+      if [ "$DRY" = 1 ]; then
+        run_step "claude-seo runtime (remove)" bash "$ROOT/scripts/install-claude-seo" --remove --dry-run
+      else
+        run_step "claude-seo runtime (remove)" bash "$ROOT/scripts/install-claude-seo" --remove
+      fi
+    fi
+  done
+  if [ "$DO_SKILLS" = 1 ]; then
+    all_repos="$(awk -F'\t' '!/^#/ && NF { printf "%s%s", sep, $1; sep="," }' \
+      "$ROOT/manifest/skills.tsv")"
+    if [ "$DRY" = 1 ]; then
+      run_step "skills (remove all)" python3 -I "$ROOT/scripts/install-skills" --remove --repo "$all_repos" --dry-run
+      run_step "claude-seo runtime (remove)" bash "$ROOT/scripts/install-claude-seo" --remove --dry-run
+    else
+      run_step "skills (remove all)" python3 -I "$ROOT/scripts/install-skills" --remove --repo "$all_repos"
+      run_step "claude-seo runtime (remove)" bash "$ROOT/scripts/install-claude-seo" --remove
+    fi
+  fi
+
+  # Links after the things that live in the linked files are gone.
+  if [ "$DO_LINKS" = 1 ]; then
+    remove_links() {
+      # shellcheck source=../lib/link.sh
+      . "$ROOT/lib/link.sh"
+      LINK_ONLY="$LINK_FILTER" link_remove_manifest "$ROOT/manifest/links.tsv" || return 1
+      # A filtered run (one GUI group) leaves the skill links alone; a full run
+      # removes them too, because the skill folders are gone or about to be.
+      if [ -z "$LINK_FILTER" ] && [ -f "$ROOT/manifest/skill-links.tsv" ]; then
+        LINK_ONLY="" link_remove_tree_manifest "$ROOT/manifest/skill-links.tsv" || return 1
+      fi
+      return 0
+    }
+    run_step "file links (remove)" remove_links
+  fi
+
+  # Oracle config: one file this repo wrote, safe to delete.
+  if [ "$DO_ORACLE" = 1 ]; then
+    if [ "$DRY" = 1 ]; then
+      run_step "oracle vm config (remove)" printf '+ rm -f %s\n' "$HOME/.config/hdf/oracle.conf"
+    else
+      run_step "oracle vm config (remove)" rm -f -- "$HOME/.config/hdf/oracle.conf"
+    fi
+  fi
+
+  # Secrets are keys: never removed. Say so instead of leaving it ambiguous.
+  if [ "$DO_SECRETS" = 1 ]; then
+    run_step "secrets" printf '[ ok ] your key files in %s are kept\n' "$HOME/.config/secrets"
+  fi
+
+  # Packages last: nothing else depends on them any more.
+  if [ -n "$PACKAGES" ]; then
+    remove_packages() {
+      local ONLY="$PACKAGES"
+      remove_sudo_prepare "$ROOT/manifest/remove.tsv" "$PACKAGES"
+      remove_apply_manifest "$ROOT/manifest/remove.tsv"
+    }
+    run_step "packages: $PACKAGES (remove)" remove_packages
+  fi
+
+  # The drop-in last, so it can still help if a removal row needed apt.
+  if [ "$DO_SUDOERS" = 1 ]; then
+    if [ "$DRY" = 1 ]; then
+      run_step "passwordless apt (remove)" printf '+ rm -f /etc/sudoers.d/hdf-installer\n'
+    else
+      run_step "passwordless apt (remove)" python3 -I "$ROOT/scripts/install-sudoers" --remove
+    fi
+  fi
+
+  section "summary"
+  printf 'log: %s\n' "$LOG" | tee -a "$LOG"
+  if [ "${#DONE[@]}" -gt 0 ]; then
+    printf '\033[32mremoved:\033[0m %s\n' "${DONE[*]}" | tee -a "$LOG"
+  fi
+  if [ "${#FAILED[@]}" -gt 0 ]; then
+    printf '\033[31mfailed:\033[0m %s\n' "${FAILED[*]}" | tee -a "$LOG"
+    rc=1
+  else
+    printf '\033[32mall selected items removed\033[0m\n' | tee -a "$LOG"
+    rc=0
+  fi
+  if [ -n "$MARKER" ]; then
+    printf '%d\n' "$rc" >"$MARKER"
+    printf 'marker: %s\n' "$MARKER"
+  fi
+  exit "$rc"
+fi
+
+if [ "$PULL" = 1 ] && [ "$DRY" = 0 ]; then
+  section "update checkout"
+  if command -v git >/dev/null 2>&1; then
+    git -C "$ROOT" pull --ff-only 2>&1 | tee -a "$LOG" || printf '[warn] checkout not updated; continuing\n' | tee -a "$LOG"
+  fi
+fi
+
+# Permissions before packages: a sudoers drop-in makes every apt row below run
+# without a password prompt, which is what the GUI needs to stay click-only.
+if [ "$DO_SUDOERS" = 1 ]; then
+  if [ "$DRY" = 1 ]; then
+    run_step "passwordless apt (sudoers)" python3 -I "$ROOT/scripts/install-sudoers" --dry-run
+  else
+    run_step "passwordless apt (sudoers)" python3 -I "$ROOT/scripts/install-sudoers" --apply
+  fi
+fi
+
+# Packages first: almost every other group calls a binary this installs.
+if [ -n "$PACKAGES" ]; then
+  run_step "packages: $PACKAGES" bootstrap_step packages "$PACKAGES"
+fi
+if [ "$DO_SECRETS" = 1 ]; then
+  run_step "secrets (key placeholders)" bootstrap_step secrets
+fi
+# Skills before links: the link manifest points into configs/agents/skills.
+if [ "$DO_SKILLS" = 1 ]; then
+  run_step "skills" bootstrap_step skills
+fi
+if [ "$DO_LINKS" = 1 ]; then
+  run_step "file links" bootstrap_step links
+fi
+if [ "$DO_PLUGINS" = 1 ]; then
+  run_step "claude plugins" bash "$ROOT/scripts/install-claude-plugins"
+fi
+for item in "${SKILL_REPOS[@]}"; do
+  [ -n "$item" ] || continue
+  if [ "$DRY" = 1 ]; then
+    run_step "skills: $item" python3 -I "$ROOT/scripts/install-skills" --repo "$item" --dry-run
+  else
+    run_step "skills: $item" python3 -I "$ROOT/scripts/install-skills" --repo "$item"
+  fi
+done
+for item in "${MCP_ITEMS[@]}"; do
+  [ -n "$item" ] || continue
+  if [ "$DRY" = 1 ]; then
+    run_step "mcp server: $item" bash "$ROOT/scripts/install-claude-mcp" --only "$item" --dry-run
+  else
+    run_step "mcp server: $item" bash "$ROOT/scripts/install-claude-mcp" --only "$item"
+  fi
+done
+for item in "${MCP_OPTIONAL_ITEMS[@]}"; do
+  [ -n "$item" ] || continue
+  if [ "$DRY" = 1 ]; then
+    run_step "optional mcp: $item" bash "$ROOT/scripts/install-mcp-optional" --only "$item" --dry-run
+  else
+    run_step "optional mcp: $item" bash "$ROOT/scripts/install-mcp-optional" --only "$item"
+  fi
+done
+if [ "$DO_SERVICES" = 1 ]; then
+  run_step "litellm proxy" bootstrap_step services
+fi
+if [ "$DO_SEO" = 1 ]; then
+  run_step "seo daemons" bash "$ROOT/scripts/install-seo-services"
+fi
+for item in "${SEO_SERVICES[@]}"; do
+  [ -n "$item" ] || continue
+  if [ "$DRY" = 1 ]; then
+    run_step "seo daemon: $item" bash "$ROOT/scripts/install-seo-services" --only "$item" --dry-run
+  else
+    run_step "seo daemon: $item" bash "$ROOT/scripts/install-seo-services" --only "$item"
+  fi
+done
+for item in "${STACK_ITEMS[@]}"; do
+  [ -n "$item" ] || continue
+  if [ "$DRY" = 1 ]; then
+    run_step "seo app: $item" bash "$ROOT/scripts/install-seo-stack" --only "$item" --dry-run
+  else
+    run_step "seo app: $item" bash "$ROOT/scripts/install-seo-stack" --only "$item"
+  fi
+done
+for item in "${CONTENT_ITEMS[@]}"; do
+  [ -n "$item" ] || continue
+  if [ "$DRY" = 1 ]; then
+    run_step "content app: $item" bash "$ROOT/scripts/install-content-integrity" --only "$item" --dry-run
+  else
+    run_step "content app: $item" bash "$ROOT/scripts/install-content-integrity" --only "$item"
+  fi
+done
+if [ "$DO_ORACLE" = 1 ]; then
+  run_step "oracle vm config" bootstrap_step oracle
+fi
+
+section "summary"
+printf 'log: %s\n' "$LOG" | tee -a "$LOG"
+if [ "${#DONE[@]}" -gt 0 ]; then
+  printf '\033[32mdone:\033[0m %s\n' "${DONE[*]}" | tee -a "$LOG"
+fi
+if [ "${#FAILED[@]}" -gt 0 ]; then
+  printf '\033[31mfailed:\033[0m %s\n' "${FAILED[*]}" | tee -a "$LOG"
+  rc=1
+else
+  printf '\033[32mall selected items installed\033[0m\n' | tee -a "$LOG"
+  rc=0
+fi
+
+if [ -n "$MARKER" ]; then
+  printf '%d\n' "$rc" >"$MARKER"
+  printf 'marker: %s\n' "$MARKER"
+fi
+exit "$rc"

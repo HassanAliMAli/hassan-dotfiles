@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Register one MCP server in the OpenCode config, from a Claude-style spec.
+
+Usage:
+  opencode-mcp state NAME JSON    -> missing | match | drift
+  opencode-mcp apply NAME JSON    -> merge the entry into mcp.servers
+  opencode-mcp remove NAME        -> delete mcp.servers[NAME] (ok if absent)
+
+JSON is the same shape as a manifest/claude-mcp.tsv row:
+
+  {"type":"stdio","command":"serena","args":["start-mcp-server"],"env":{"K":"v"}}
+  {"type":"http","url":"https://example.com/mcp","headers":{"K":"v"}}
+
+OpenCode uses another shape, so the spec is converted:
+  stdio -> {"type":"local","command":[command, *args],"environment":{...}}
+  http  -> {"type":"remote","url":...,"headers":...}
+
+`{HOME}` inside strings becomes `{env:HOME}` so the tracked config stays
+portable. Keys are only ever paths or `{env:...}` references, never values.
+
+The live config is ~/.config/opencode/opencode.json. When it is a symlink into
+a repo, the real file is written (that is how the links step sets it up) and the
+backup goes to ~/.local/share/hdf/backups/opencode, never beside the file.
+Extra keys a user added to an entry (for example serena's protocol) are kept;
+only the managed fields are replaced.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import stat
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+
+def config_path() -> Path:
+    return Path.home() / ".config/opencode/opencode.json"
+
+
+def load_live() -> dict:
+    path = config_path()
+    try:
+        if path.exists():
+            path = Path(os.path.realpath(path))
+        with path.open(encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def servers_of(data: dict) -> dict:
+    mcp = data.get("mcp")
+    if not isinstance(mcp, dict):
+        return {}
+    servers = mcp.get("servers")
+    return servers if isinstance(servers, dict) else {}
+
+
+def convert(raw: str) -> dict:
+    spec = json.loads(raw)
+    if not isinstance(spec, dict):
+        raise ValueError("spec must be a JSON object")
+    kind = spec.get("type") or ("http" if spec.get("url") else "stdio")
+    if kind in ("http", "sse", "remote"):
+        out: dict = {"type": "remote", "url": spec.get("url") or ""}
+        headers = spec.get("headers") or {}
+        if headers:
+            out["headers"] = headers
+    else:
+        command = spec.get("command") or ""
+        out = {"type": "local", "command": [command, *list(spec.get("args") or [])]}
+        env = spec.get("env") or {}
+        if env:
+            out["environment"] = env
+    # `{HOME}` -> `{env:HOME}`, but never `${HOME}`: that is bash syntax inside
+    # a `bash -c` command and must reach the shell untouched.
+    text = re.sub(r"(?<!\$)\{HOME\}", "{env:HOME}", json.dumps(out))
+    return json.loads(text)
+
+
+def managed(spec: dict) -> dict:
+    return {k: spec[k] for k in ("type", "command", "environment", "url", "headers") if k in spec}
+
+
+def state(name: str, spec: dict) -> str:
+    live = servers_of(load_live())
+    if name not in live:
+        return "missing"
+    entry = live[name]
+    if not isinstance(entry, dict):
+        return "drift"
+    return "match" if managed(entry) == spec and not entry.get("disabled") else "drift"
+
+
+def _write(path: Path, data: dict) -> None:
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    if text == path.read_text(encoding="utf-8"):
+        return
+
+    backup_dir = Path.home() / ".local/share/hdf/backups/opencode"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(backup_dir, 0o700)
+    backup = backup_dir / (path.name + ".bak." + time.strftime("%Y%m%d-%H%M%S"))
+    shutil.copy2(path, backup)
+    os.chmod(backup, 0o600)
+
+    mode = stat.S_IMODE(path.stat().st_mode)
+    fd, temporary = tempfile.mkstemp(prefix=".opencode-", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def _load_for_write() -> tuple[Path, dict]:
+    path = config_path()
+    if not path.exists():
+        raise SystemExit(f"opencode-mcp: no OpenCode config at {path} (run the links step first)")
+    path = Path(os.path.realpath(path))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"opencode-mcp: cannot read {path}: {exc}")
+    if not isinstance(data, dict):
+        raise SystemExit(f"opencode-mcp: {path} is not a JSON object")
+    return path, data
+
+
+def apply(name: str, spec: dict) -> None:
+    path, data = _load_for_write()
+    mcp = data.setdefault("mcp", {})
+    if not isinstance(mcp, dict):
+        raise SystemExit(f"opencode-mcp: mcp in {path} is not an object")
+    servers = mcp.setdefault("servers", {})
+    if not isinstance(servers, dict):
+        raise SystemExit(f"opencode-mcp: mcp.servers in {path} is not an object")
+
+    entry = servers.get(name)
+    entry = dict(entry) if isinstance(entry, dict) else {}
+    entry.pop("disabled", None)
+    entry.update(spec)
+    servers[name] = entry
+    _write(path, data)
+
+
+def remove(name: str) -> None:
+    """Delete one managed entry; an absent entry or config is not an error."""
+    path = config_path()
+    if not path.exists():
+        print(f"opencode-mcp: {name} — no OpenCode config; nothing to remove")
+        return
+    path, data = _load_for_write()
+    mcp = data.get("mcp")
+    servers = mcp.get("servers") if isinstance(mcp, dict) else None
+    if not isinstance(servers, dict) or name not in servers:
+        print(f"opencode-mcp: {name} — not in OpenCode; nothing to remove")
+        return
+    del servers[name]
+    _write(path, data)
+    print(f"opencode-mcp: {name} — removed from {path}")
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) == 3 and argv[1] == "remove":
+        remove(argv[2])
+        return 0
+    if len(argv) != 4 or argv[1] not in ("state", "apply"):
+        print(__doc__.strip().splitlines()[2], file=sys.stderr)
+        return 2
+    action, name, raw = argv[1], argv[2], argv[3]
+    try:
+        spec = convert(raw)
+    except ValueError as exc:
+        print(f"opencode-mcp: invalid spec for {name}: {exc}", file=sys.stderr)
+        return 2
+    if action == "state":
+        print(state(name, spec))
+        return 0
+    apply(name, spec)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -1,0 +1,4983 @@
+{
+  "source": "https://www.lazyvim.org/keymaps",
+  "lazyvim_version": "16.0.0",
+  "verified_at": "2026-11-29",
+  "leader": "Space",
+  "sections": [
+    {
+      "name": "General",
+      "label": "General",
+      "extra": null,
+      "installed": true,
+      "entries": [
+        {
+          "key": "j",
+          "desc": "Down",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Down>",
+          "desc": "Down",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "k",
+          "desc": "Up",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Up>",
+          "desc": "Up",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-h>",
+          "desc": "Go to Left Window",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-j>",
+          "desc": "Go to Lower Window",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-k>",
+          "desc": "Go to Upper Window",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-l>",
+          "desc": "Go to Right Window",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-Up>",
+          "desc": "Increase Window Height",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-Down>",
+          "desc": "Decrease Window Height",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-Left>",
+          "desc": "Decrease Window Width",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-Right>",
+          "desc": "Increase Window Width",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<A-j>",
+          "desc": "Move Down",
+          "modes": [
+            "i",
+            "n",
+            "v"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<A-k>",
+          "desc": "Move Up",
+          "modes": [
+            "i",
+            "n",
+            "v"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<S-h>",
+          "desc": "Prev Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<S-l>",
+          "desc": "Next Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "[b",
+          "desc": "Prev Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "]b",
+          "desc": "Next Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>bb",
+          "desc": "Switch to Other Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>`",
+          "desc": "Switch to Other Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>bd",
+          "desc": "Delete Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>bo",
+          "desc": "Delete Other Buffers",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>bi",
+          "desc": "Delete Invisible Buffers",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>bD",
+          "desc": "Delete Buffer and Window",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<esc>",
+          "desc": "Escape and Clear hlsearch",
+          "modes": [
+            "i",
+            "n",
+            "s"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>ur",
+          "desc": "Redraw / Clear hlsearch / Diff Update",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "n",
+          "desc": "Next Search Result",
+          "modes": [
+            "n",
+            "o",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "N",
+          "desc": "Prev Search Result",
+          "modes": [
+            "n",
+            "o",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-s>",
+          "desc": "Save File",
+          "modes": [
+            "i",
+            "n",
+            "s",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>K",
+          "desc": "Keywordprg",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "gco",
+          "desc": "Add Comment Below",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "gcO",
+          "desc": "Add Comment Above",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>l",
+          "desc": "Lazy",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>fn",
+          "desc": "New File",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>xl",
+          "desc": "Location List",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>xq",
+          "desc": "Quickfix List",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "[q",
+          "desc": "Previous Quickfix",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true,
+          "live_desc": "Previous Trouble/Quickfix Item"
+        },
+        {
+          "key": "]q",
+          "desc": "Next Quickfix",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true,
+          "live_desc": "Next Trouble/Quickfix Item"
+        },
+        {
+          "key": "<Space>cf",
+          "desc": "Format",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>cd",
+          "desc": "Line Diagnostics",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "]d",
+          "desc": "Next Diagnostic",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "[d",
+          "desc": "Prev Diagnostic",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "]e",
+          "desc": "Next Error",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "[e",
+          "desc": "Prev Error",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "]w",
+          "desc": "Next Warning",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "[w",
+          "desc": "Prev Warning",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uf",
+          "desc": "Toggle Auto Format (Global)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uF",
+          "desc": "Toggle Auto Format (Buffer)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>us",
+          "desc": "Toggle Spelling",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uw",
+          "desc": "Toggle Wrap",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uL",
+          "desc": "Toggle Relative Number",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>ud",
+          "desc": "Toggle Diagnostics",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>ul",
+          "desc": "Toggle Line Numbers",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uc",
+          "desc": "Toggle Conceal Level",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uA",
+          "desc": "Toggle Tabline",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uT",
+          "desc": "Toggle Treesitter Highlight",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>ub",
+          "desc": "Toggle Dark Background",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uD",
+          "desc": "Toggle Dimming",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>ua",
+          "desc": "Toggle Animations",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>ug",
+          "desc": "Toggle Indent Guides",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uS",
+          "desc": "Toggle Smooth Scroll",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>dpp",
+          "desc": "Toggle Profiler",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>dph",
+          "desc": "Toggle Profiler Highlights",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uh",
+          "desc": "Toggle Inlay Hints",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gL",
+          "desc": "Git Log (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gb",
+          "desc": "Git Blame Line",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gf",
+          "desc": "Git Current File History",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gl",
+          "desc": "Git Log",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gB",
+          "desc": "Git Browse (open)",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gY",
+          "desc": "Git Browse (copy)",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>qq",
+          "desc": "Quit All",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>ui",
+          "desc": "Inspect Pos",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uI",
+          "desc": "Inspect Tree",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>L",
+          "desc": "LazyVim Changelog",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>fT",
+          "desc": "Terminal (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>ft",
+          "desc": "Terminal (Root Dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-/>",
+          "desc": "Terminal (Root Dir)",
+          "modes": [
+            "n",
+            "t"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-_>",
+          "desc": "which_key_ignore",
+          "modes": [
+            "n",
+            "t"
+          ],
+          "status": "verified",
+          "available": true,
+          "wezterm_conflict": "DecreaseFontSize"
+        },
+        {
+          "key": "<Space>-",
+          "desc": "Split Window Below",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>|",
+          "desc": "Split Window Right",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>wd",
+          "desc": "Delete Window",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>wm",
+          "desc": "Toggle Zoom Mode",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uZ",
+          "desc": "Toggle Zoom Mode",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uz",
+          "desc": "Toggle Zen Mode",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space><tab>l",
+          "desc": "Last Tab",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space><tab>o",
+          "desc": "Close Other Tabs",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space><tab>f",
+          "desc": "First Tab",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space><tab><tab>",
+          "desc": "New Tab",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true,
+          "nushell_overlap": true
+        },
+        {
+          "key": "<Space><tab>]",
+          "desc": "Next Tab",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space><tab>d",
+          "desc": "Close Tab",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space><tab>[",
+          "desc": "Previous Tab",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        }
+      ]
+    },
+    {
+      "name": "LSP",
+      "label": "LSP",
+      "extra": null,
+      "installed": true,
+      "entries": [
+        {
+          "key": "<Space>cl",
+          "desc": "Lsp Info",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "gd",
+          "desc": "Goto Definition",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "gr",
+          "desc": "References",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "gI",
+          "desc": "Goto Implementation",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "gy",
+          "desc": "Goto T[y]pe Definition",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "gD",
+          "desc": "Goto Declaration",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "K",
+          "desc": "Hover",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "gK",
+          "desc": "Signature Help",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-k>",
+          "desc": "Signature Help",
+          "modes": [
+            "i"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>ca",
+          "desc": "Code Action",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>cc",
+          "desc": "Run Codelens",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>cC",
+          "desc": "Refresh & Display Codelens",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>cR",
+          "desc": "Rename File",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>cr",
+          "desc": "Rename",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>cA",
+          "desc": "Source Action",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "]]",
+          "desc": "Next Reference",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "[[",
+          "desc": "Prev Reference",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<A-n>",
+          "desc": "Next Reference",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<A-p>",
+          "desc": "Prev Reference",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>co",
+          "desc": "Organize Imports",
+          "modes": [
+            "n"
+          ],
+          "status": "conditional",
+          "available": true,
+          "requires": "LSP with source.organizeImports"
+        },
+        {
+          "key": "<Space>ss",
+          "desc": "LSP Symbols",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sS",
+          "desc": "LSP Workspace Symbols",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "gai",
+          "desc": "C[a]lls Incoming",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false,
+          "requires": "lazyvim.plugins.extras.editor.snacks_picker"
+        },
+        {
+          "key": "gao",
+          "desc": "C[a]lls Outgoing",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false,
+          "requires": "lazyvim.plugins.extras.editor.snacks_picker"
+        }
+      ]
+    },
+    {
+      "name": "bufferline.nvim",
+      "label": "bufferline.nvim",
+      "extra": null,
+      "installed": true,
+      "entries": [
+        {
+          "key": "<Space>bj",
+          "desc": "Pick Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>bl",
+          "desc": "Delete Buffers to the Left",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>bp",
+          "desc": "Toggle Pin",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>bP",
+          "desc": "Delete Non-Pinned Buffers",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>br",
+          "desc": "Delete Buffers to the Right",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "[b",
+          "desc": "Prev Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "[B",
+          "desc": "Move buffer prev",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "]b",
+          "desc": "Next Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "]B",
+          "desc": "Move buffer next",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<S-h>",
+          "desc": "Prev Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<S-l>",
+          "desc": "Next Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        }
+      ]
+    },
+    {
+      "name": "conform.nvim",
+      "label": "conform.nvim",
+      "extra": null,
+      "installed": true,
+      "entries": [
+        {
+          "key": "<Space>cF",
+          "desc": "Format Injected Langs",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        }
+      ]
+    },
+    {
+      "name": "flash.nvim",
+      "label": "flash.nvim",
+      "extra": null,
+      "installed": true,
+      "entries": [
+        {
+          "key": "<C-s>",
+          "desc": "Toggle Flash Search",
+          "modes": [
+            "c"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "r",
+          "desc": "Remote Flash",
+          "modes": [
+            "o"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "R",
+          "desc": "Treesitter Search",
+          "modes": [
+            "o",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "s",
+          "desc": "Flash",
+          "modes": [
+            "n",
+            "o",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "S",
+          "desc": "Flash Treesitter",
+          "modes": [
+            "n",
+            "o",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-space>",
+          "desc": "Treesitter Incremental Selection",
+          "modes": [
+            "n",
+            "o",
+            "x"
+          ],
+          "status": "verified",
+          "available": true,
+          "nushell_overlap": true
+        }
+      ]
+    },
+    {
+      "name": "grug-far.nvim",
+      "label": "grug-far.nvim",
+      "extra": null,
+      "installed": true,
+      "entries": [
+        {
+          "key": "<Space>sr",
+          "desc": "Search and Replace",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        }
+      ]
+    },
+    {
+      "name": "mason.nvim",
+      "label": "mason.nvim",
+      "extra": null,
+      "installed": true,
+      "entries": [
+        {
+          "key": "<Space>cm",
+          "desc": "Mason",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        }
+      ]
+    },
+    {
+      "name": "noice.nvim",
+      "label": "noice.nvim",
+      "extra": null,
+      "installed": true,
+      "entries": [
+        {
+          "key": "<C-b>",
+          "desc": "Scroll Backward",
+          "modes": [
+            "i",
+            "n",
+            "s"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<C-f>",
+          "desc": "Scroll Forward",
+          "modes": [
+            "i",
+            "n",
+            "s"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sn",
+          "desc": "+noice",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sna",
+          "desc": "Noice All",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>snd",
+          "desc": "Dismiss All",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>snh",
+          "desc": "Noice History",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>snl",
+          "desc": "Noice Last Message",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>snt",
+          "desc": "Noice Picker (Telescope/FzfLua)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<S-Enter>",
+          "desc": "Redirect Cmdline",
+          "modes": [
+            "c"
+          ],
+          "status": "verified",
+          "available": true
+        }
+      ]
+    },
+    {
+      "name": "persistence.nvim",
+      "label": "persistence.nvim",
+      "extra": null,
+      "installed": true,
+      "entries": [
+        {
+          "key": "<Space>qd",
+          "desc": "Don't Save Current Session",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>ql",
+          "desc": "Restore Last Session",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>qs",
+          "desc": "Restore Session",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>qS",
+          "desc": "Select Session",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        }
+      ]
+    },
+    {
+      "name": "snacks.nvim",
+      "label": "snacks.nvim",
+      "extra": null,
+      "installed": true,
+      "entries": [
+        {
+          "key": "<Space><space>",
+          "desc": "Find Files (Root Dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>,",
+          "desc": "Buffers",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>.",
+          "desc": "Toggle Scratch Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>/",
+          "desc": "Grep (Root Dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>:",
+          "desc": "Command History",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>dps",
+          "desc": "Profiler Scratch Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>e",
+          "desc": "Explorer Snacks (root dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>E",
+          "desc": "Explorer Snacks (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>fb",
+          "desc": "Buffers",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>fB",
+          "desc": "Buffers (all)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>fc",
+          "desc": "Find Config File",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>fe",
+          "desc": "Explorer Snacks (root dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>fE",
+          "desc": "Explorer Snacks (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>ff",
+          "desc": "Find Files (Root Dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>fF",
+          "desc": "Find Files (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>fg",
+          "desc": "Find Files (git-files)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>fp",
+          "desc": "Projects",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>fr",
+          "desc": "Recent",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>fR",
+          "desc": "Recent (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gd",
+          "desc": "Git Diff (hunks)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gD",
+          "desc": "Git Diff (origin)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gi",
+          "desc": "GitHub Issues (open)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gI",
+          "desc": "GitHub Issues (all)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gp",
+          "desc": "GitHub Pull Requests (open)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gP",
+          "desc": "GitHub Pull Requests (all)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gs",
+          "desc": "Git Status",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>gS",
+          "desc": "Git Stash",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>n",
+          "desc": "Notification History",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>S",
+          "desc": "Select Scratch Buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>s\"",
+          "desc": "Registers",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>s/",
+          "desc": "Search History",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sa",
+          "desc": "Autocmds",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sb",
+          "desc": "Buffer Lines",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sB",
+          "desc": "Grep Open Buffers",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sc",
+          "desc": "Command History",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sC",
+          "desc": "Commands",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sd",
+          "desc": "Diagnostics",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sD",
+          "desc": "Buffer Diagnostics",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sg",
+          "desc": "Grep (Root Dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sG",
+          "desc": "Grep (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sh",
+          "desc": "Help Pages",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sH",
+          "desc": "Highlights",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>si",
+          "desc": "Icons",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sj",
+          "desc": "Jumps",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sk",
+          "desc": "Keymaps",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sl",
+          "desc": "Location List",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sm",
+          "desc": "Marks",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sM",
+          "desc": "Man Pages",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sp",
+          "desc": "Search for Plugin Spec",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sq",
+          "desc": "Quickfix List",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sR",
+          "desc": "Resume",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>su",
+          "desc": "Undotree",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sw",
+          "desc": "Visual selection or word (Root Dir)",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sW",
+          "desc": "Visual selection or word (cwd)",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>uC",
+          "desc": "Colorschemes",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>un",
+          "desc": "Dismiss All Notifications",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        }
+      ]
+    },
+    {
+      "name": "todo-comments.nvim",
+      "label": "todo-comments.nvim",
+      "extra": null,
+      "installed": true,
+      "entries": [
+        {
+          "key": "<Space>st",
+          "desc": "Todo",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>sT",
+          "desc": "Todo/Fix/Fixme",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>xt",
+          "desc": "Todo (Trouble)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>xT",
+          "desc": "Todo/Fix/Fixme (Trouble)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "[t",
+          "desc": "Previous Todo Comment",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "]t",
+          "desc": "Next Todo Comment",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        }
+      ]
+    },
+    {
+      "name": "trouble.nvim",
+      "label": "trouble.nvim",
+      "extra": null,
+      "installed": true,
+      "entries": [
+        {
+          "key": "<Space>cs",
+          "desc": "Symbols (Trouble)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>cS",
+          "desc": "LSP references/definitions/... (Trouble)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>xL",
+          "desc": "Location List (Trouble)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>xQ",
+          "desc": "Quickfix List (Trouble)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>xx",
+          "desc": "Diagnostics (Trouble)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "<Space>xX",
+          "desc": "Buffer Diagnostics (Trouble)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "[q",
+          "desc": "Previous Trouble/Quickfix Item",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        },
+        {
+          "key": "]q",
+          "desc": "Next Trouble/Quickfix Item",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        }
+      ]
+    },
+    {
+      "name": "which-key.nvim",
+      "label": "which-key.nvim",
+      "extra": null,
+      "installed": true,
+      "entries": [
+        {
+          "key": "<C-w><space>",
+          "desc": "Window Hydra Mode (which-key)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true,
+          "nushell_overlap": true
+        },
+        {
+          "key": "<Space>?",
+          "desc": "Buffer Keymaps (which-key)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": true
+        }
+      ]
+    },
+    {
+      "name": "avante.nvim",
+      "label": "avante.nvim (lazyvim.plugins.extras.ai.avante)",
+      "extra": "lazyvim.plugins.extras.ai.avante",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>aa",
+          "desc": "Ask Avante",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ac",
+          "desc": "Chat with Avante",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ae",
+          "desc": "Edit Avante",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>af",
+          "desc": "Focus Avante",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ah",
+          "desc": "Avante History",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>am",
+          "desc": "Select Avante Model",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>an",
+          "desc": "New Avante Chat",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ap",
+          "desc": "Switch Avante Provider",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ar",
+          "desc": "Refresh Avante",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>as",
+          "desc": "Stop Avante",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>at",
+          "desc": "Toggle Avante",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "claudecode.nvim",
+      "label": "claudecode.nvim (lazyvim.plugins.extras.ai.claudecode)",
+      "extra": "lazyvim.plugins.extras.ai.claudecode",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>a",
+          "desc": "+ai",
+          "modes": [
+            "n",
+            "v"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>aa",
+          "desc": "Accept diff",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ab",
+          "desc": "Add current buffer",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ac",
+          "desc": "Toggle Claude",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>aC",
+          "desc": "Continue Claude",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ad",
+          "desc": "Deny diff",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>af",
+          "desc": "Focus Claude",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ar",
+          "desc": "Resume Claude",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>as",
+          "desc": "Add file",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>as",
+          "desc": "Send to Claude",
+          "modes": [
+            "v"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "CopilotChat.nvim",
+      "label": "CopilotChat.nvim (lazyvim.plugins.extras.ai.copilot-chat)",
+      "extra": "lazyvim.plugins.extras.ai.copilot-chat",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<C-s>",
+          "desc": "Submit Prompt",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false,
+          "live_desc": "Save File"
+        },
+        {
+          "key": "<Space>a",
+          "desc": "+ai",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>aa",
+          "desc": "Toggle (CopilotChat)",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ap",
+          "desc": "Prompt Actions (CopilotChat)",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>aq",
+          "desc": "Quick Chat (CopilotChat)",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ax",
+          "desc": "Clear (CopilotChat)",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "sidekick.nvim",
+      "label": "sidekick.nvim (lazyvim.plugins.extras.ai.sidekick)",
+      "extra": "lazyvim.plugins.extras.ai.sidekick",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>a",
+          "desc": "+ai",
+          "modes": [
+            "n",
+            "v"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>aa",
+          "desc": "Sidekick Toggle CLI",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ad",
+          "desc": "Detach a CLI Session",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>af",
+          "desc": "Send File",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ap",
+          "desc": "Sidekick Select Prompt",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>as",
+          "desc": "Select CLI",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>at",
+          "desc": "Send This",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>av",
+          "desc": "Send Visual Selection",
+          "modes": [
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<C-.>",
+          "desc": "Sidekick Focus",
+          "modes": [
+            "i",
+            "n",
+            "t",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "mini.surround",
+      "label": "mini.surround (lazyvim.plugins.extras.coding.mini-surround)",
+      "extra": "lazyvim.plugins.extras.coding.mini-surround",
+      "installed": false,
+      "entries": [
+        {
+          "key": "gsa",
+          "desc": "Add Surrounding",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "gsd",
+          "desc": "Delete Surrounding",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "gsf",
+          "desc": "Find Right Surrounding",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "gsF",
+          "desc": "Find Left Surrounding",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "gsh",
+          "desc": "Highlight Surrounding",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "gsn",
+          "desc": "Update `MiniSurround.config.n_lines`",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "gsr",
+          "desc": "Replace Surrounding",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "neogen",
+      "label": "neogen (lazyvim.plugins.extras.coding.neogen)",
+      "extra": "lazyvim.plugins.extras.coding.neogen",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>cn",
+          "desc": "Generate Annotations (Neogen)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "yanky.nvim",
+      "label": "yanky.nvim (lazyvim.plugins.extras.coding.yanky)",
+      "extra": "lazyvim.plugins.extras.coding.yanky",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>p",
+          "desc": "Open Yank History",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<p",
+          "desc": "Put and Indent Left",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<P",
+          "desc": "Put Before and Indent Left",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "=p",
+          "desc": "Put After Applying a Filter",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "=P",
+          "desc": "Put Before Applying a Filter",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": ">p",
+          "desc": "Put and Indent Right",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": ">P",
+          "desc": "Put Before and Indent Right",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "[p",
+          "desc": "Put Indented Before Cursor (Linewise)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "[P",
+          "desc": "Put Indented Before Cursor (Linewise)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "[y",
+          "desc": "Cycle Forward Through Yank History",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "]p",
+          "desc": "Put Indented After Cursor (Linewise)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "]P",
+          "desc": "Put Indented After Cursor (Linewise)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "]y",
+          "desc": "Cycle Backward Through Yank History",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "gp",
+          "desc": "Put Text After Selection",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "gP",
+          "desc": "Put Text Before Selection",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "p",
+          "desc": "Put Text After Cursor",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "P",
+          "desc": "Put Text Before Cursor",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "y",
+          "desc": "Yank Text",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "nvim-dap",
+      "label": "nvim-dap (lazyvim.plugins.extras.dap.core)",
+      "extra": "lazyvim.plugins.extras.dap.core",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>da",
+          "desc": "Run with Args",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>db",
+          "desc": "Toggle Breakpoint",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>dB",
+          "desc": "Breakpoint Condition",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>dc",
+          "desc": "Run/Continue",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>dC",
+          "desc": "Run to Cursor",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>dg",
+          "desc": "Go to Line (No Execute)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>di",
+          "desc": "Step Into",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>dj",
+          "desc": "Down",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>dk",
+          "desc": "Up",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>dl",
+          "desc": "Run Last",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>do",
+          "desc": "Step Out",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>dO",
+          "desc": "Step Over",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>dP",
+          "desc": "Pause",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>dr",
+          "desc": "Toggle REPL",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ds",
+          "desc": "Session",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>dt",
+          "desc": "Terminate",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>dw",
+          "desc": "Widgets",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "nvim-dap-ui",
+      "label": "nvim-dap-ui (lazyvim.plugins.extras.dap.core)",
+      "extra": "lazyvim.plugins.extras.dap.core",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>de",
+          "desc": "Eval",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>du",
+          "desc": "Dap UI",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "aerial.nvim",
+      "label": "aerial.nvim (lazyvim.plugins.extras.editor.aerial)",
+      "extra": "lazyvim.plugins.extras.editor.aerial",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>cs",
+          "desc": "Aerial (Symbols)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false,
+          "live_desc": "Symbols (Trouble)"
+        }
+      ]
+    },
+    {
+      "name": "telescope.nvim",
+      "label": "telescope.nvim (lazyvim.plugins.extras.editor.aerial)",
+      "extra": "lazyvim.plugins.extras.editor.aerial",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>ss",
+          "desc": "Goto Symbol (Aerial)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false,
+          "live_desc": "LSP Symbols"
+        }
+      ]
+    },
+    {
+      "name": "dial.nvim",
+      "label": "dial.nvim (lazyvim.plugins.extras.editor.dial)",
+      "extra": "lazyvim.plugins.extras.editor.dial",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<C-a>",
+          "desc": "Increment",
+          "modes": [
+            "n",
+            "v"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<C-x>",
+          "desc": "Decrement",
+          "modes": [
+            "n",
+            "v"
+          ],
+          "status": "extra",
+          "available": false,
+          "nushell_overlap": true
+        },
+        {
+          "key": "g<C-a>",
+          "desc": "Increment",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "g<C-x>",
+          "desc": "Decrement",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false,
+          "nushell_overlap": true
+        }
+      ]
+    },
+    {
+      "name": "harpoon",
+      "label": "harpoon (lazyvim.plugins.extras.editor.harpoon2)",
+      "extra": "lazyvim.plugins.extras.editor.harpoon2",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>1",
+          "desc": "Harpoon to File 1",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>2",
+          "desc": "Harpoon to File 2",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>3",
+          "desc": "Harpoon to File 3",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>4",
+          "desc": "Harpoon to File 4",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>5",
+          "desc": "Harpoon to File 5",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>6",
+          "desc": "Harpoon to File 6",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>7",
+          "desc": "Harpoon to File 7",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>8",
+          "desc": "Harpoon to File 8",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>9",
+          "desc": "Harpoon to File 9",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>h",
+          "desc": "Harpoon Quick Menu",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>H",
+          "desc": "Harpoon File",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "vim-illuminate",
+      "label": "vim-illuminate (lazyvim.plugins.extras.editor.illuminate)",
+      "extra": "lazyvim.plugins.extras.editor.illuminate",
+      "installed": false,
+      "entries": [
+        {
+          "key": "[[",
+          "desc": "Prev Reference",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "]]",
+          "desc": "Next Reference",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "leap.nvim",
+      "label": "leap.nvim (lazyvim.plugins.extras.editor.leap)",
+      "extra": "lazyvim.plugins.extras.editor.leap",
+      "installed": false,
+      "entries": [
+        {
+          "key": "gs",
+          "desc": "Leap from Windows",
+          "modes": [
+            "n",
+            "o",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "s",
+          "desc": "Leap Forward to",
+          "modes": [
+            "n",
+            "o",
+            "x"
+          ],
+          "status": "verified",
+          "available": false,
+          "live_desc": "Flash"
+        },
+        {
+          "key": "S",
+          "desc": "Leap Backward to",
+          "modes": [
+            "n",
+            "o",
+            "x"
+          ],
+          "status": "verified",
+          "available": false,
+          "live_desc": "Flash Treesitter"
+        }
+      ]
+    },
+    {
+      "name": "mini.surround",
+      "label": "mini.surround (lazyvim.plugins.extras.editor.leap)",
+      "extra": "lazyvim.plugins.extras.editor.leap",
+      "installed": false,
+      "entries": [
+        {
+          "key": "gz",
+          "desc": "+surround",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "mini.diff",
+      "label": "mini.diff (lazyvim.plugins.extras.editor.mini-diff)",
+      "extra": "lazyvim.plugins.extras.editor.mini-diff",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>go",
+          "desc": "Toggle mini.diff overlay",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "mini.files",
+      "label": "mini.files (lazyvim.plugins.extras.editor.mini-files)",
+      "extra": "lazyvim.plugins.extras.editor.mini-files",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>fm",
+          "desc": "Open mini.files (Directory of Current File)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>fM",
+          "desc": "Open mini.files (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "outline.nvim",
+      "label": "outline.nvim (lazyvim.plugins.extras.editor.outline)",
+      "extra": "lazyvim.plugins.extras.editor.outline",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>cs",
+          "desc": "Toggle Outline",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false,
+          "live_desc": "Symbols (Trouble)"
+        }
+      ]
+    },
+    {
+      "name": "overseer.nvim",
+      "label": "overseer.nvim (lazyvim.plugins.extras.editor.overseer)",
+      "extra": "lazyvim.plugins.extras.editor.overseer",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>oo",
+          "desc": "Run task",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ot",
+          "desc": "Task action",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ow",
+          "desc": "Task list",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "refactoring.nvim",
+      "label": "refactoring.nvim (lazyvim.plugins.extras.editor.refactoring)",
+      "extra": "lazyvim.plugins.extras.editor.refactoring",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>r",
+          "desc": "+refactor",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>rc",
+          "desc": "Debug Cleanup",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>rf",
+          "desc": "Extract Function",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>rF",
+          "desc": "Extract Function To File",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ri",
+          "desc": "Inline Variable",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>rp",
+          "desc": "Debug Print Variable",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>rP",
+          "desc": "Debug Print Location",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>rs",
+          "desc": "Select Refactor",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>rx",
+          "desc": "Extract Variable",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "snacks.nvim",
+      "label": "snacks.nvim (lazyvim.plugins.extras.editor.snacks_explorer)",
+      "extra": "lazyvim.plugins.extras.editor.snacks_explorer",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>e",
+          "desc": "Explorer Snacks (root dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>E",
+          "desc": "Explorer Snacks (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>fe",
+          "desc": "Explorer Snacks (root dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>fE",
+          "desc": "Explorer Snacks (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "snacks.nvim",
+      "label": "snacks.nvim (lazyvim.plugins.extras.editor.snacks_picker)",
+      "extra": "lazyvim.plugins.extras.editor.snacks_picker",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space><space>",
+          "desc": "Find Files (Root Dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>,",
+          "desc": "Buffers",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>/",
+          "desc": "Grep (Root Dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>:",
+          "desc": "Command History",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>fb",
+          "desc": "Buffers",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>fB",
+          "desc": "Buffers (all)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>fc",
+          "desc": "Find Config File",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>ff",
+          "desc": "Find Files (Root Dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>fF",
+          "desc": "Find Files (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>fg",
+          "desc": "Find Files (git-files)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>fp",
+          "desc": "Projects",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>fr",
+          "desc": "Recent",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>fR",
+          "desc": "Recent (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>gd",
+          "desc": "Git Diff (hunks)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>gD",
+          "desc": "Git Diff (origin)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>gi",
+          "desc": "GitHub Issues (open)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>gI",
+          "desc": "GitHub Issues (all)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>gp",
+          "desc": "GitHub Pull Requests (open)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>gP",
+          "desc": "GitHub Pull Requests (all)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>gs",
+          "desc": "Git Status",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>gS",
+          "desc": "Git Stash",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>n",
+          "desc": "Notification History",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>s\"",
+          "desc": "Registers",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>s/",
+          "desc": "Search History",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sa",
+          "desc": "Autocmds",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sb",
+          "desc": "Buffer Lines",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sB",
+          "desc": "Grep Open Buffers",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sc",
+          "desc": "Command History",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sC",
+          "desc": "Commands",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sd",
+          "desc": "Diagnostics",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sD",
+          "desc": "Buffer Diagnostics",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sg",
+          "desc": "Grep (Root Dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sG",
+          "desc": "Grep (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sh",
+          "desc": "Help Pages",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sH",
+          "desc": "Highlights",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>si",
+          "desc": "Icons",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sj",
+          "desc": "Jumps",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sk",
+          "desc": "Keymaps",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sl",
+          "desc": "Location List",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sm",
+          "desc": "Marks",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sM",
+          "desc": "Man Pages",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sp",
+          "desc": "Search for Plugin Spec",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sq",
+          "desc": "Quickfix List",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sR",
+          "desc": "Resume",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>su",
+          "desc": "Undotree",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sw",
+          "desc": "Visual selection or word (Root Dir)",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sW",
+          "desc": "Visual selection or word (cwd)",
+          "modes": [
+            "n",
+            "x"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>uC",
+          "desc": "Colorschemes",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "todo-comments.nvim",
+      "label": "todo-comments.nvim (lazyvim.plugins.extras.editor.snacks_picker)",
+      "extra": "lazyvim.plugins.extras.editor.snacks_picker",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>st",
+          "desc": "Todo",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        },
+        {
+          "key": "<Space>sT",
+          "desc": "Todo/Fix/Fixme",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "nvim-ansible",
+      "label": "nvim-ansible (lazyvim.plugins.extras.lang.ansible)",
+      "extra": "lazyvim.plugins.extras.lang.ansible",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>ta",
+          "desc": "Ansible Run Playbook/Role",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "haskell-tools.nvim",
+      "label": "haskell-tools.nvim (lazyvim.plugins.extras.lang.haskell)",
+      "extra": "lazyvim.plugins.extras.lang.haskell",
+      "installed": false,
+      "entries": [
+        {
+          "key": "\\e",
+          "desc": "Evaluate All",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "\\h",
+          "desc": "Hoogle Signature",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "\\r",
+          "desc": "REPL (Package)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "\\R",
+          "desc": "REPL (Buffer)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "telescope_hoogle",
+      "label": "telescope_hoogle (lazyvim.plugins.extras.lang.haskell)",
+      "extra": "lazyvim.plugins.extras.lang.haskell",
+      "installed": false,
+      "entries": [
+        {
+          "key": "\\H",
+          "desc": "Hoogle",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "markdown-preview.nvim",
+      "label": "markdown-preview.nvim (lazyvim.plugins.extras.lang.markdown)",
+      "extra": "lazyvim.plugins.extras.lang.markdown",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>cp",
+          "desc": "Markdown Preview",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "nvim-dap-python",
+      "label": "nvim-dap-python (lazyvim.plugins.extras.lang.python)",
+      "extra": "lazyvim.plugins.extras.lang.python",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>dPc",
+          "desc": "Debug Class",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>dPt",
+          "desc": "Debug Method",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "venv-selector.nvim",
+      "label": "venv-selector.nvim (lazyvim.plugins.extras.lang.python)",
+      "extra": "lazyvim.plugins.extras.lang.python",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>cv",
+          "desc": "Select VirtualEnv",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "nvim-metals",
+      "label": "nvim-metals (lazyvim.plugins.extras.lang.scala)",
+      "extra": "lazyvim.plugins.extras.lang.scala",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>mc",
+          "desc": "Metals compile cascade",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>me",
+          "desc": "Metals commands",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>mh",
+          "desc": "Metals hover worksheet",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "vim-dadbod-ui",
+      "label": "vim-dadbod-ui (lazyvim.plugins.extras.lang.sql)",
+      "extra": "lazyvim.plugins.extras.lang.sql",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>D",
+          "desc": "Toggle DBUI",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "vimtex",
+      "label": "vimtex (lazyvim.plugins.extras.lang.tex)",
+      "extra": "lazyvim.plugins.extras.lang.tex",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<localLeader>l",
+          "desc": "+vimtex",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "typst-preview.nvim",
+      "label": "typst-preview.nvim (lazyvim.plugins.extras.lang.typst)",
+      "extra": "lazyvim.plugins.extras.lang.typst",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>cp",
+          "desc": "Toggle Typst Preview",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "neotest",
+      "label": "neotest (lazyvim.plugins.extras.test.core)",
+      "extra": "lazyvim.plugins.extras.test.core",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>t",
+          "desc": "+test",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ta",
+          "desc": "Attach to Test (Neotest)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>tl",
+          "desc": "Run Last (Neotest)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>to",
+          "desc": "Show Output (Neotest)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>tO",
+          "desc": "Toggle Output Panel (Neotest)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>tr",
+          "desc": "Run Nearest (Neotest)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>ts",
+          "desc": "Toggle Summary (Neotest)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>tS",
+          "desc": "Stop (Neotest)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>tt",
+          "desc": "Run File (Neotest)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>tT",
+          "desc": "Run All Test Files (Neotest)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>tw",
+          "desc": "Toggle Watch (Neotest)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "nvim-dap",
+      "label": "nvim-dap (lazyvim.plugins.extras.test.core)",
+      "extra": "lazyvim.plugins.extras.test.core",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>td",
+          "desc": "Debug Nearest",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "edgy.nvim",
+      "label": "edgy.nvim (lazyvim.plugins.extras.ui.edgy)",
+      "extra": "lazyvim.plugins.extras.ui.edgy",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>ue",
+          "desc": "Edgy Toggle",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>uE",
+          "desc": "Edgy Select Window",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "chezmoi.nvim",
+      "label": "chezmoi.nvim (lazyvim.plugins.extras.util.chezmoi)",
+      "extra": "lazyvim.plugins.extras.util.chezmoi",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>sz",
+          "desc": "Chezmoi",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "gh.nvim",
+      "label": "gh.nvim (lazyvim.plugins.extras.util.gh)",
+      "extra": "lazyvim.plugins.extras.util.gh",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>G",
+          "desc": "+Github",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gc",
+          "desc": "+Commits",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gcc",
+          "desc": "Close",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gce",
+          "desc": "Expand",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gco",
+          "desc": "Open To",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gcp",
+          "desc": "Pop Out",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gcz",
+          "desc": "Collapse",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gi",
+          "desc": "+Issues",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gio",
+          "desc": "Open",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gip",
+          "desc": "Preview",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gl",
+          "desc": "+Litee",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Glt",
+          "desc": "Toggle Panel",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gp",
+          "desc": "+Pull Request",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gpc",
+          "desc": "Close",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gpd",
+          "desc": "Details",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gpe",
+          "desc": "Expand",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gpo",
+          "desc": "Open",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gpp",
+          "desc": "PopOut",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gpr",
+          "desc": "Refresh",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gpt",
+          "desc": "Open To",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gpz",
+          "desc": "Collapse",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gr",
+          "desc": "+Review",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Grb",
+          "desc": "Begin",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Grc",
+          "desc": "Close",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Grd",
+          "desc": "Delete",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gre",
+          "desc": "Expand",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Grs",
+          "desc": "Submit",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Grz",
+          "desc": "Collapse",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gt",
+          "desc": "+Threads",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gtc",
+          "desc": "Create",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gtn",
+          "desc": "Next",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Gtt",
+          "desc": "Toggle",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "mason.nvim",
+      "label": "mason.nvim (lazyvim.plugins.extras.util.gitui)",
+      "extra": "lazyvim.plugins.extras.util.gitui",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>gg",
+          "desc": "GitUi (Root Dir)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>gG",
+          "desc": "GitUi (cwd)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "octo.nvim",
+      "label": "octo.nvim (lazyvim.plugins.extras.util.octo)",
+      "extra": "lazyvim.plugins.extras.util.octo",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>gi",
+          "desc": "List Issues (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false,
+          "live_desc": "GitHub Issues (open)"
+        },
+        {
+          "key": "<Space>gI",
+          "desc": "Search Issues (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false,
+          "live_desc": "GitHub Issues (all)"
+        },
+        {
+          "key": "<Space>gp",
+          "desc": "List PRs (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false,
+          "live_desc": "GitHub Pull Requests (open)"
+        },
+        {
+          "key": "<Space>gP",
+          "desc": "Search PRs (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false,
+          "live_desc": "GitHub Pull Requests (all)"
+        },
+        {
+          "key": "<Space>gr",
+          "desc": "List Repos (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>gS",
+          "desc": "Search (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false,
+          "live_desc": "Git Stash"
+        },
+        {
+          "key": "\\a",
+          "desc": "+assignee (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "\\c",
+          "desc": "+comment/code (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "\\g",
+          "desc": "+goto_issue (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "\\i",
+          "desc": "+issue (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "\\l",
+          "desc": "+label (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "\\p",
+          "desc": "+pr (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "\\pr",
+          "desc": "+rebase (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "\\ps",
+          "desc": "+squash (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "\\r",
+          "desc": "+react (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "\\v",
+          "desc": "+review (Octo)",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "fzf-lua",
+      "label": "fzf-lua (lazyvim.plugins.extras.util.project)",
+      "extra": "lazyvim.plugins.extras.util.project",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>fp",
+          "desc": "Projects",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "telescope.nvim",
+      "label": "telescope.nvim (lazyvim.plugins.extras.util.project)",
+      "extra": "lazyvim.plugins.extras.util.project",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>fp",
+          "desc": "Projects",
+          "modes": [
+            "n"
+          ],
+          "status": "verified",
+          "available": false
+        }
+      ]
+    },
+    {
+      "name": "kulala.nvim",
+      "label": "kulala.nvim (lazyvim.plugins.extras.util.rest)",
+      "extra": "lazyvim.plugins.extras.util.rest",
+      "installed": false,
+      "entries": [
+        {
+          "key": "<Space>R",
+          "desc": "+Rest",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Rb",
+          "desc": "Open scratchpad",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Rc",
+          "desc": "Copy as cURL",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>RC",
+          "desc": "Paste from curl",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Re",
+          "desc": "Set environment",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Rg",
+          "desc": "Download GraphQL schema",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Ri",
+          "desc": "Inspect current request",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Rn",
+          "desc": "Jump to next request",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Rp",
+          "desc": "Jump to previous request",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Rq",
+          "desc": "Close window",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Rr",
+          "desc": "Replay the last request",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Rs",
+          "desc": "Send the request",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>RS",
+          "desc": "Show stats",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        },
+        {
+          "key": "<Space>Rt",
+          "desc": "Toggle headers/body",
+          "modes": [
+            "n"
+          ],
+          "status": "extra",
+          "available": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+key_file="$HOME/.config/secrets/openference.key"
+if [[ ! -r "$key_file" ]]; then
+  printf 'Openference key not found: %s\n' "$key_file" >&2
+  exit 1
+fi
+OPENFERENCE_API_KEY="$(tr -d '\r\n' < "$key_file")"
+if [[ -z "$OPENFERENCE_API_KEY" ]]; then
+  printf 'Openference key file is empty: %s\n' "$key_file" >&2
+  exit 1
+fi
+export OPENFERENCE_API_KEY
+exec codex -c 'model_provider="openference"' \
+  -c 'model_providers.openference.name="Openference"' \
+  -c 'model_providers.openference.base_url="https://api.openference.com/v1"' \
+  -c 'model_providers.openference.env_key="OPENFERENCE_API_KEY"' \
+  -c 'model_providers.openference.wire_api="responses"' \
+  -m "${OPENFERENCE_MODEL:-DeepSeek-V4.1-Flash-1017-Free}" "$@"

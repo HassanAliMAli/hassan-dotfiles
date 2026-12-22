@@ -1,0 +1,101 @@
+# skills: upstream repositories fetched at install time.
+#
+# Skill files are NOT committed. scripts/install-skills clones each repository
+# into a local cache (~/.cache/hdf/skills), copies the skill folders into
+# configs/agents/skills/ (gitignored) and regenerates manifest/skill-links.tsv.
+# bootstrap.sh runs it before the link step, so a fresh machine fetches the
+# latest skills on its first run.
+#
+# Columns: repo<TAB>branch<TAB>path<TAB>mode<TAB>only<TAB>exclude
+#          [<TAB>prefix<TAB>extras<TAB>rewrite]
+#   branch   branch to clone; "-" means the repository's default branch
+#   path     subdirectory holding the skills; "-" means the repository root
+#   mode     dirs = every folder containing SKILL.md under path is one skill
+#            root = path itself is one skill
+#   only     comma-separated skill folder names to keep; "-" means all of them.
+#            `folder=new-id` keeps the folder under another id, so two repos can
+#            both ship e.g. seo-audit without one overwriting the other.
+#   exclude  comma-separated paths inside a skill to drop after copying
+#            (demo/marketing media only; never a template the SKILL.md uses)
+#   prefix   optional id prefix for the whole row (e.g. seo-pack-); "-" = none
+#   extras   optional repo-relative folders copied once to
+#            configs/agents/skill-assets/<repo>/ for skills whose scripts need
+#            them; "-" = none
+#   rewrite  optional "1": rewrite ${CLAUDE_PLUGIN_ROOT} in the copied SKILL.md
+#            files to that shared asset folder, so a plugin-style pack also
+#            works as a plain skills folder; "-" = leave as is
+emilkowalski/skills	main	skills	dirs	-	-
+blader/humanizer	main	skills	dirs	-	-
+mvanhorn/last30days-skill	main	skills	dirs	-	assets
+cathrynlavery/diagram-design	main	skills	dirs	-	-
+Nutlope/hallmark	main	skills	dirs	-	-
+coreyhaines31/marketingskills	main	skills	dirs	-	-
+DietrichGebert/ponytail	main	.openclaw/skills	dirs	-	-
+Jakeschincariol/seed-skill	main	-	dirs	-	-
+senlindesign/taste-skill	main	-	root	-	docs
+pbakaus/impeccable	main	plugin/skills	dirs	-	-
+D4Vinci/Scrapling	main	agent-skill	dirs	-	-
+Graphify-Labs/graphify	-	skills	dirs	-	-
+cloudflare/skills	main	skills	dirs	-	-
+nextlevelbuilder/ui-ux-pro-max-skill	main	.claude/skills	dirs	-	-
+morluto/rea	main	.agents/skills	dirs	reverse-engineer-anything	-
+thesysdev/skills	main	skills	dirs	openui	-
+wearescientist/awesome-design-md	main	-	root	-	-
+
+# --- SEO and content packs (free-first: no Ahrefs/Semrush subscription) ---
+# kostja94 is the keyword-research depth pack: research/, seo/on-page,
+# seo/technical and analytics/. Only the folders this repo does not already
+# cover are taken, and each gets an `seo-` prefix so nothing overwrites the
+# Corey Haines skills (content-strategy, copywriting, seo-audit, ...).
+kostja94/marketing-skills	main	skills	dirs	keyword-research=seo-keyword-research,keyword-discovery=seo-keyword-discovery,keyword-clustering=seo-keyword-clustering,keyword-mapping=seo-keyword-mapping,keyword-opportunity=seo-keyword-opportunity,competitor-research=seo-competitor-research,content-optimization=seo-content-optimization,eeat-signals=seo-eeat-signals,entity-seo=seo-entity-seo,backlink-analysis=seo-backlink-analysis,parasite-seo=seo-parasite,serp-features=seo-serp-features,featured-snippet=seo-featured-snippet,internal-links=seo-internal-links,core-web-vitals=seo-core-web-vitals,crawlability=seo-crawlability,indexing=seo-indexing,indexnow=seo-indexnow,rendering-strategies=seo-rendering,robots=seo-robots,sitemap=seo-sitemap-tactics,google-search-console=seo-gsc,seo-monitoring=seo-monitoring,ai-traffic=seo-ai-traffic,traffic=seo-traffic-analytics,geo=seo-geo-strategy,title=seo-titles,description=seo-descriptions,heading=seo-headings,metadata=seo-metadata-tactics,url-structure=seo-url-structure,image-optimization=seo-image-tactics,video-optimization=seo-video-tactics	-
+# Joost de Valk's checks: the pre-publish gate for readability and metadata.
+jdevalk/skills	main	-	dirs	content-seo,metadata-check,readability-check,static-seo,astro-seo	-
+# Alireza's content production pack (only the folders Corey Haines does not ship).
+alirezarezvani/claude-skills	main	marketing-skill/skills	dirs	content-production,content-creator,aeo,content-humanizer,local-seo-manager,youtube-full,x-twitter-growth,email-sequence,launch-strategy,social-media-analyzer,campaign-analytics,competitor-alternatives,marketing-context	-
+# ECC's writing and research skills.
+affaan-m/ECC	main	.agents/skills	dirs	article-writing,content-engine,brand-voice,deep-research,crosspost,market-research,video-editing,x-api	-
+# claude-seo: 30 sub-skills + 20 subagents + a bundled Python runtime. Copied
+# as plain skills (so OpenCode reads them too) with every id under seo-pack-
+# to keep the Corey Haines seo-audit; the shared scripts/schema/data/hooks go
+# to configs/agents/skill-assets once and ${CLAUDE_PLUGIN_ROOT} is rewritten
+# to that path in the copied SKILL.md files.
+AgriciDaniel/claude-seo	main	skills	dirs	-	-	seo-pack-	scripts,schema,data,hooks,skills,extensions,.claude-plugin,requirements.txt,pyproject.toml,agents	1
+# Instagram content pack (hooks, captions, carousels, reels).
+Jakeschincariol/instagram-agent-skill	main	skills	dirs	-	-
+# Remotion video skills + the remocn component registry skill.
+remotion-dev/skills	main	skills	dirs	-	-
+Remocn/remocn	main	plugins/remocn/skills	dirs	remocn	-
+# Anthropic's own skill-creator: build a new skill (e.g. my-voice) from scratch.
+anthropics/skills	main	skills	dirs	skill-creator	-
+# --- Open-source SEO platforms (20 Dec 2026 research) ---
+# Each of these ships agent skills of its own; the skills are plain markdown and
+# work in both agents. Most read data through the project's MCP server, so the
+# skill is the playbook and the MCP row in mcp-optional.tsv is the data source.
+# Repo-maintenance skills (design-pass, review-brief, ...) are excluded: they
+# describe working ON the project, not SEO work with it.
+every-app/open-seo	main	.agents/skills	dirs	ai-prompt-research,ai-visibility-audit,competitive-landscape,competitor-analysis,deslop,keyword-clustering,keyword-research,link-prospecting,local-seo,seo-audit,seo-coach,seo-project-setup,seo-report	-	openseo-
+# Bisibility: 20 skills incl. rank tracking, backlinks, AI visibility, weekly
+# reports. Prefix keeps its seo-audit from overwriting Corey Haines' seo-audit.
+CorgiCorner/bisibility	main	plugins/bisibility/skills	dirs	ai-prompt-research,ai-visibility-audit,alert-triage,backlink-profile-analysis,bisibility,competitive-landscape,competitor-analysis,domain-onboarding,keyword-clustering,keyword-import,keyword-opportunity-research,local-seo,project-setup,provider-setup,rank-tracking-report,self-host-health,seo-audit,seo-coach,team-api-governance,weekly-report	-	bisibility-
+# GetCito: AEO/GEO playbooks (audit, gaps, facts, FAQ, optimize, publish).
+ai-search-guru/getcito-worlds-first-open-source-aio-aeo-or-geo-tool	master	skills	dirs	analyze,answerfirst,audit-fix,audit,beat,compare,create,facts,faq,features,gaps,getcito-aeo-coach,getcito-aeo-coach-standalone,listings,markets,new-report,opportunities,optimize,publish,quality,questions,refresh,report,rivals,shopping,start,tasks,translate,winback,wrongclaim	-	getcito-
+# OpenGSC: Search Console dashboard with a 115-tool MCP server.
+fenjo26/OpenGSC	main	.agents/skills	dirs	aeo-visibility-review,drops-research,gsc-performance-review,keyword-research,link-prospecting,page-optimization,seo-production,site-triage	-	opengsc-
+# SEO Machine: a Claude Code workspace for long-form SEO content. The 16 skills
+# it adds that this repo does not already have (CRO, ads, pricing, ...) are
+# taken under a `seomachine-` prefix; its seo-audit/copywriting overlap is
+# already covered by Corey Haines' pack.
+TheCraigHewitt/seomachine	main	.claude/skills	dirs	ab-test-setup,analytics-tracking,form-cro,free-tool-strategy,growth-lead,onboarding-cro,page-cro,paid-ads,paywall-upgrade-cro,popup-cro,pricing-strategy,product-marketing-context,referral-program,schema-markup,signup-flow-cro,social-content	-	seomachine-
+# Single-purpose skill packs for the tools installed by the packages step.
+# seoskill: Ian Nuttall's SEO skill (GSC/GA4/Bing data over its own MCP).
+iannuttall/seo	main	skills	dirs	seo	-	seoskill-
+# CodoSEO: how to run and read the 115-check crawler.
+SafrowLabs/CodoSEO	main	skills	dirs	codoseo-audit	-	-
+# DispatchSEO: the content-queue/rank-tracking playbook for its MCP.
+NeoZi12/dispatchseo	main	skills	dirs	dispatchseo	-	-
+# OpenSERP: how to query the self-hosted SERP API.
+karust/openserp	main	skills	dirs	openserp-search	-	-
+# Canonry: AEO/GEO operations guide + the Aero playbook.
+Canonry/canonry	main	skills	dirs	aero,canonry	-	canonry-
+# Elmo: AEO/GEO skill (measurement over its MCP or REST).
+elmohq/elmo	main	skills	dirs	aeo	-	elmo-

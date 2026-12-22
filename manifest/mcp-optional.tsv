@@ -1,0 +1,53 @@
+# mcp-optional: MCP servers that need a key or a credentials file before they
+# are useful.
+#
+# Columns: name<TAB>key-file<TAB>package<TAB>env-var<TAB>extra-args
+#          [<TAB>mode<TAB>command]
+#   key-file   the file whose presence enables the row (an empty file means
+#              "not configured yet", so the row stays off)
+#   package    npm package for `npx -y`, or any label when `command` is given
+#   env-var    variable the registered command exports before it starts
+#   extra-args appended to the command; "-" means none
+#   mode       value = export the file's CONTENT into env-var (API keys)
+#              path  = export the file's PATH into env-var (Google credentials
+#                      JSON: GOOGLE_APPLICATION_CREDENTIALS / GSC secrets)
+#   command    "-" = `npx -y <package>`; otherwise the exact launcher
+#
+# A row is registered only when its file exists and is not empty, so a machine
+# without the key stays exactly as it is. Keys are read at run time by the
+# registered command; the key value is never written to ~/.claude.json.
+#
+# Firecrawl and Perplexity were removed on purpose: their jobs are covered by
+# the free tools here (Scrapling + Playwright + lychee for fetching and
+# crawling, Brave Search + Exa for search) and no key is wanted for them.
+
+figma	~/.config/secrets/figma.key	figma-developer-mcp	FIGMA_API_KEY	--stdio
+notion	~/.config/secrets/notion.key	@notionhq/notion-mcp-server	NOTION_TOKEN	-
+
+# Google's official servers. Both need OAuth credentials JSON, not an API key:
+# put the file at the path in column 2 and the row turns on. GA4 also wants a
+# property id in ~/.config/secrets/ga4-property.key (a number, not a secret).
+google-analytics	~/.config/secrets/google-credentials.json	analytics-mcp	GOOGLE_APPLICATION_CREDENTIALS	-	path	analytics-mcp
+google-search-console	~/.config/secrets/gsc-client-secrets.json	mcp-gsc	GSC_OAUTH_CLIENT_SECRETS_FILE	-	path	uvx mcp-gsc
+
+# Free, local plagiarism / AI-text / citation-hallucination checks. Copyleaks
+# and GPTZero are paid and were not installed; this runs offline and is the
+# closest open-source equivalent for the editorial quality gate.
+#
+# aegis-integrity used to sit here behind a key file, but it needs no key and no
+# cloud: it is installed by the packages step and now always registered from
+# manifest/claude-mcp.tsv (together with content-integrity, the umbrella server).
+
+# Optional search providers. Both are free-tier with a key; Brave Search is
+# already connected, so these only add breadth when a key exists.
+exa	~/.config/secrets/exa.key	exa-mcp-server	EXA_API_KEY	-
+tavily	~/.config/secrets/tavily.key	tavily-mcp	TAVILY_API_KEY	-
+
+# Scholarly sources for fact-checking (arXiv, PubMed, bioRxiv, ...). No key.
+paper-search	~/.config/secrets/paper-search.enabled	paper-search-mcp	-	-	value	uvx --with 'mcp<2' paper-search-mcp
+
+# --- Self-hosted SEO platforms: rows that point at the local instance --------
+# The platform's own MCP server (it runs inside the Docker stack from
+# manifest/seo-stack.tsv). Needs the instance URL and an access key created in
+# that app's Settings > MCP, so it stays off until the key file has a value.
+crawlseo	~/.config/secrets/crawlseo.key	@crawlseo/mcp	CRAWLSEO_API_KEY	-	value	npx -y @crawlseo/mcp

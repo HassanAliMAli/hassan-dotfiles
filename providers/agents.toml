@@ -1,0 +1,8 @@
+# Explicit selections for `scripts/providers apply`. "none" leaves an agent alone.
+[agents]
+claude = "litellm"
+codex = "litellm"
+opencode = "litellm"
+qwen = "litellm"
+commandcode = "litellm"
+mimo = "litellm"

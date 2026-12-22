@@ -1,0 +1,11 @@
+#!/bin/sh
+# Brave installed from the official arm64 tarball rather than the snap.
+#
+# The snap cannot run here: this desktop lives in a systemd service cgroup
+# that is not delegated, so snapd refuses to create snap.brave.brave's own
+# scope ("is not a snap cgroup for tag snap.brave.brave"). The tarball build
+# has no such requirement.
+#
+# --no-sandbox is required because the user namespace sandbox is unavailable
+# inside this nested VM; the browser still runs in its own process isolation.
+exec /opt/brave/brave --no-sandbox "$@"

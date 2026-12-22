@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# install-agent-commands — one command file, both agents.
+#
+# Claude Code reads ~/.claude/commands/*.md and OpenCode reads
+# ~/.config/opencode/commands/*.md. The files live once in
+# configs/agents/commands/ and manifest/links.tsv links each one into both
+# directories, so adding a command means adding one file plus two link rows.
+#
+# This script closes that gap: it compares the directory with the manifest and
+# reports any target that has no row. `--apply` appends the missing rows, and
+# the bootstrap runs it before the links step so a new command is picked up by
+# both agents without anyone remembering the second row.
+#
+#   (none)     report missing rows
+#   --apply    append missing rows to manifest/links.tsv
+#   --dry-run  with --apply: print the rows, write nothing
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SRC_DIR="$REPO_ROOT/configs/agents/commands"
+LINKS="$REPO_ROOT/manifest/links.tsv"
+
+# target directories, one per agent that reads markdown commands
+TARGETS=(
+  "~/.claude/commands"
+  "~/.config/opencode/commands"
+)
+
+APPLY=0
+DRY_RUN=0
+for arg in "$@"; do
+  case "$arg" in
+    --apply)   APPLY=1 ;;
+    --dry-run) DRY_RUN=1 ;;
+    -h | --help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) printf 'install-agent-commands: unknown argument: %s\n' "$arg" >&2; exit 2 ;;
+  esac
+done
+
+[ -d "$SRC_DIR" ] || { printf 'install-agent-commands: no %s\n' "$SRC_DIR" >&2; exit 1; }
+[ -f "$LINKS" ] || { printf 'install-agent-commands: no %s\n' "$LINKS" >&2; exit 1; }
+
+missing=()
+for file in "$SRC_DIR"/*.md; do
+  [ -f "$file" ] || continue
+  name="$(basename "$file")"
+  for target in "${TARGETS[@]}"; do
+    row="configs/agents/commands/$name"$'\t'"$target/$name"
+    grep -Fxq "$row" "$LINKS" || missing+=("$row")
+  done
+done
+
+if [ "${#missing[@]}" -eq 0 ]; then
+  printf 'install-agent-commands: every command is linked for Claude Code and OpenCode\n'
+  exit 0
+fi
+
+printf 'missing command link rows (%d):\n' "${#missing[@]}"
+printf '  %s\n' "${missing[@]}"
+if [ "$APPLY" = 0 ]; then
+  printf 'run with --apply to add them, then the links step creates the symlinks\n'
+  exit 1
+fi
+if [ "$DRY_RUN" = 1 ]; then
+  printf '+ append %d row(s) to %s\n' "${#missing[@]}" "$LINKS"
+  exit 0
+fi
+# Insert beside the existing command rows, not at the end of the file, so the
+# block stays readable. With no command row yet, append.
+python3 -I - "$LINKS" "${missing[@]}" <<'PY'
+import sys
+path, rows = sys.argv[1], sys.argv[2:]
+lines = open(path, encoding="utf-8").read().splitlines()
+last = max((i for i, line in enumerate(lines) if line.startswith("configs/agents/commands/")),
+           default=None)
+if last is None:
+    lines.extend(rows)
+else:
+    lines[last + 1:last + 1] = rows
+with open(path, "w", encoding="utf-8") as handle:
+    handle.write("\n".join(lines) + "\n")
+PY
+printf 'appended %d row(s); the links step creates them\n' "${#missing[@]}"

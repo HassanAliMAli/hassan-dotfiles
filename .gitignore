@@ -1,0 +1,20 @@
+*.bak.*
+*.swp
+.DS_Store
+.serena/
+__pycache__/
+*.pyc
+
+# Third-party skill files are fetched from upstream at install time, never
+# committed. scripts/install-skills fills this directory from manifest/skills.tsv.
+configs/agents/skills/
+configs/agents/skill-assets/
+manifest/skill-links.tsv
+.skills-cache/
+.vendor-cache/
+
+# Key values live in secrets/ so everything stays inside the repo, but they are
+# never committed. Only the README and the .example templates are tracked.
+secrets/*
+!secrets/README.md
+!secrets/*.example

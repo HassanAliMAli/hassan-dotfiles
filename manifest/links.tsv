@@ -1,0 +1,153 @@
+# links: source<TAB>target. Source is a repo-relative regular file; target is home-relative (~/...).
+# Every source must be a regular file, never a directory. Codex config.toml is rendered, not linked.
+configs/wezterm/wezterm.lua	~/.config/wezterm/wezterm.lua
+configs/nushell/config.nu	~/.config/nushell/config.nu
+configs/nushell/env.nu	~/.config/nushell/env.nu
+configs/nushell/autoload/commands.nu	~/.config/nushell/autoload/commands.nu
+configs/nushell/autoload/prompt-right.nu	~/.config/nushell/autoload/prompt-right.nu
+configs/nushell/data/lazyvim-keymaps.json	~/.config/nushell/data/lazyvim-keymaps.json
+configs/shells/bashrc	~/.bashrc
+configs/shells/zshrc	~/.zshrc
+configs/shells/zshenv	~/.zshenv
+configs/shells/profile	~/.profile
+configs/shells/local-bin-env	~/.local/bin/env
+configs/shells/npmrc	~/.npmrc
+configs/shells/providers-env.sh	~/.config/hdf/providers-env.sh
+configs/git/gitconfig	~/.gitconfig
+configs/starship/starship.toml	~/.config/starship.toml
+configs/tokenharbor/env.sh	~/.config/tokenharbor/env.sh
+configs/tokenharbor/key-helper.sh	~/.config/tokenharbor/key-helper.sh
+configs/tokenharbor/claude-settings.json	~/.config/tokenharbor/claude-settings.json
+configs/litellm/config.yaml	~/.config/litellm/config.yaml
+configs/litellm/run-proxy.sh	~/.config/litellm/run-proxy.sh
+configs/litellm/key-helper.sh	~/.config/litellm/key-helper.sh
+configs/litellm/litellm-proxy.service	~/.config/systemd/user/litellm-proxy.service
+configs/seo/systemd/canonry-serve.service	~/.config/systemd/user/canonry-serve.service
+configs/seo/systemd/limelit-serve.service	~/.config/systemd/user/limelit-serve.service
+configs/seo/systemd/limelit-llm-proxy.service	~/.config/systemd/user/limelit-llm-proxy.service
+configs/seo/limelit-llm-route.py	~/.config/hdf/limelit-llm-route.py
+configs/seo/limelit-run.sh	~/.local/bin/limelit-run
+configs/seo/systemd/openserp-serve.service	~/.config/systemd/user/openserp-serve.service
+# Helper scripts are code, not secrets. They live in configs/secrets/ and are
+# linked next to the key files they read, which bootstrap keeps in the repo.
+configs/secrets/codecraf-helper.sh	~/.config/secrets/codecraf-helper.sh
+configs/secrets/railway-asiasouth-helper.sh	~/.config/secrets/railway-asiasouth-helper.sh
+configs/tokenharbor/bin/th-claude	~/.local/bin/th-claude
+configs/tokenharbor/bin/th-codex	~/.local/bin/th-codex
+configs/tokenharbor/bin/th-commandcode	~/.local/bin/th-commandcode
+configs/tokenharbor/bin/th-opencode	~/.local/bin/th-opencode
+configs/tokenharbor/bin/th-qwen	~/.local/bin/th-qwen
+configs/openference/bin/of-claude	~/.local/bin/of-claude
+configs/openference/bin/of-codex	~/.local/bin/of-codex
+configs/openference/bin/of-opencode	~/.local/bin/of-opencode
+configs/hcnsec/bin/claude-relay	~/.local/bin/claude-relay
+configs/tokenrouter/bin/tr-codex	~/.local/bin/tr-codex
+configs/provider-switch/bin/provider-switch	~/.local/bin/openai-codex
+configs/provider-switch/bin/provider-switch	~/.local/bin/provider-switch
+configs/provider-switch/bin/official-agents	~/.local/bin/official-all
+configs/provider-switch/bin/official-agents	~/.local/bin/official-agent
+bin/hdf	~/.local/bin/hdf
+bin/hdf-installer	~/.local/bin/hdf-installer
+bin/hdf-setup	~/.local/bin/hdf-setup
+bin/hdf-install-run	~/.local/bin/hdf-install-run
+scripts/install-sudoers	~/.local/bin/hdf-install-sudoers
+configs/agents/claude/settings.json	~/.claude/settings.json
+configs/agents/opencode/opencode.json	~/.config/opencode/opencode.json
+configs/agents/qwen/settings.json	~/.qwen/settings.json
+configs/agents/qwen/settings.json	~/.config/tokenharbor/qwen/settings.json
+configs/agents/commandcode/config.json	~/.commandcode/config.json
+configs/agents/commandcode/providers.json	~/.commandcode/providers.json
+configs/agents/mimo/mimocode.json	~/.config/mimocode/mimocode.json
+configs/agents/gemini/settings.json	~/.gemini/settings.json
+scripts/oracle	~/.local/bin/oracle
+
+configs/agents/opencode/AGENTS.md	~/.config/opencode/AGENTS.md
+configs/agents/opencode/cli.json	~/.config/opencode/cli.json
+configs/agents/claude/CLAUDE.md	~/.claude/CLAUDE.md
+configs/agents/codex/AGENTS.md	~/.codex/AGENTS.md
+configs/agents/gemini/GEMINI.md	~/.gemini/GEMINI.md
+
+# Slash commands — ek file, dono agents (Claude Code + OpenCode)
+configs/agents/commands/anti-slop.md	~/.claude/commands/anti-slop.md
+configs/agents/commands/prelaunch.md	~/.claude/commands/prelaunch.md
+configs/agents/commands/dashboard.md	~/.claude/commands/dashboard.md
+configs/agents/commands/seo-article.md	~/.claude/commands/seo-article.md
+configs/agents/commands/docs.md	~/.claude/commands/docs.md
+configs/agents/commands/anti-slop.md	~/.config/opencode/commands/anti-slop.md
+configs/agents/commands/prelaunch.md	~/.config/opencode/commands/prelaunch.md
+configs/agents/commands/dashboard.md	~/.config/opencode/commands/dashboard.md
+configs/agents/commands/seo-article.md	~/.config/opencode/commands/seo-article.md
+configs/agents/commands/docs.md	~/.config/opencode/commands/docs.md
+
+# Knowledge pack — every agent reads these from one shared location
+configs/knowledge/AGENTS.md	~/.config/hdf/knowledge/AGENTS.md
+configs/knowledge/decisions.md	~/.config/hdf/knowledge/decisions.md
+configs/knowledge/playbook.md	~/.config/hdf/knowledge/playbook.md
+configs/knowledge/prompts.md	~/.config/hdf/knowledge/prompts.md
+configs/knowledge/MCP-MISSING.md	~/.config/hdf/knowledge/MCP-MISSING.md
+configs/knowledge/rules.md	~/.config/hdf/knowledge/rules.md
+configs/knowledge/prompts-pack.md	~/.config/hdf/knowledge/prompts-pack.md
+configs/knowledge/global-rules.md	~/.config/hdf/knowledge/global-rules.md
+
+# Tool configs — the prose linter reads its config from here by default, so
+# `vale draft.md` works in any directory with no flags.
+configs/vale/.vale.ini	~/.config/vale/.vale.ini
+
+# Content Integrity MCP launcher: the shim below points here, and the
+# launcher resolves server.py beside its real path in the repo.
+configs/content-integrity/content-integrity-mcp	~/.config/hdf/content-integrity-mcp
+# Veritext launcher: builds a torch-free venv and serves the API (see the file).
+configs/content-integrity/veritext-lite	~/.config/hdf/veritext-lite
+
+# >>> generated provider commands (scripts/providers sync) >>>
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-claude
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-codex
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-opencode
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-qwen
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-commandcode
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenharbor-mimo
+configs/provider-switch/bin/provider-switch	~/.local/bin/openference-claude
+configs/provider-switch/bin/provider-switch	~/.local/bin/openference-codex
+configs/provider-switch/bin/provider-switch	~/.local/bin/openference-opencode
+configs/provider-switch/bin/provider-switch	~/.local/bin/openference-qwen
+configs/provider-switch/bin/provider-switch	~/.local/bin/openference-commandcode
+configs/provider-switch/bin/provider-switch	~/.local/bin/openference-mimo
+configs/provider-switch/bin/provider-switch	~/.local/bin/litellm-claude
+configs/provider-switch/bin/provider-switch	~/.local/bin/litellm-codex
+configs/provider-switch/bin/provider-switch	~/.local/bin/litellm-opencode
+configs/provider-switch/bin/provider-switch	~/.local/bin/litellm-qwen
+configs/provider-switch/bin/provider-switch	~/.local/bin/litellm-commandcode
+configs/provider-switch/bin/provider-switch	~/.local/bin/litellm-mimo
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenrouter-claude
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenrouter-codex
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenrouter-opencode
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenrouter-qwen
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenrouter-commandcode
+configs/provider-switch/bin/provider-switch	~/.local/bin/tokenrouter-mimo
+configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-claude
+configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-codex
+configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-opencode
+configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-qwen
+configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-commandcode
+configs/provider-switch/bin/provider-switch	~/.local/bin/hcnsec-mimo
+configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-claude
+configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-codex
+configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-opencode
+configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-qwen
+configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-commandcode
+configs/provider-switch/bin/provider-switch	~/.local/bin/milionseek-mimo
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-claude
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-codex
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-opencode
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-qwen
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-commandcode
+configs/provider-switch/bin/provider-switch	~/.local/bin/orcarouter-mimo
+configs/provider-switch/bin/official-agents	~/.local/bin/default-claude
+configs/provider-switch/bin/official-agents	~/.local/bin/default-codex
+configs/provider-switch/bin/official-agents	~/.local/bin/default-opencode
+configs/provider-switch/bin/official-agents	~/.local/bin/default-qwen
+configs/provider-switch/bin/official-agents	~/.local/bin/default-commandcode
+configs/provider-switch/bin/official-agents	~/.local/bin/default-mimo
+configs/provider-switch/bin/official-agents	~/.local/bin/default-gemini
+configs/provider-switch/bin/official-agents	~/.local/bin/default-all
+# <<< generated provider commands (scripts/providers sync) <<<

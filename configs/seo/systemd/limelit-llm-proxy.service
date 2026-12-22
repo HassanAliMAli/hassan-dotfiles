@@ -1,0 +1,28 @@
+[Unit]
+Description=Route Limelit's provider calls to the local LiteLLM proxy
+# Limelit hardcodes api.anthropic.com and has no base-URL setting. This unit is
+# a loopback mitmproxy that terminates that TLS and re-issues the call to
+# LiteLLM, so Limelit runs on 100MilionSeek with no patched binary.
+Documentation=https://github.com/limelit-co/open
+After=network-online.target litellm-proxy.service
+Wants=network-online.target
+# The proxy is useless without the thing it forwards to.
+Requires=litellm-proxy.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/hdf/seo-stack/limelit
+Environment=LIMELIT_ROUTE_LITELLM_HOST=127.0.0.1
+Environment=LIMELIT_ROUTE_LITELLM_PORT=8787
+Environment=LIMELIT_ROUTE_ANTHROPIC_MODEL=claude-100milionseek
+Environment=PATH=%h/.local/bin:%h/.local/opt/venv-mitm/bin:/usr/local/bin:/usr/bin:/bin
+# The CA is generated on first run by mitmdump itself, in ~/.mitmproxy.
+ExecStart=%h/.local/bin/mitmdump --quiet --listen-host 127.0.0.1 --listen-port 8899 --set block_global=false --scripts %h/.config/hdf/limelit-llm-route.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

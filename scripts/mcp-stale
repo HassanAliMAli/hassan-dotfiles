@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Exit 0 when the named MCP server's installed copy is older than upstream.
+#
+# Used as the `stale` column for the custom MCP rows in manifest/packages.tsv.
+# The packages engine runs that command to decide whether an update is due, so
+# each server is refreshed only when a newer upstream release exists.
+#
+# Usage: mcp-stale <context7-mcp|playwright-mcp|chrome-devtools-mcp|serena|github-mcp-server>
+set -euo pipefail
+
+name="${1:-}"
+prefix="${APEX_AI_HOME:-$HOME/.local/share/apex-ai}"
+
+# _github_latest REPO -> newest release tag (leading v stripped), or nothing.
+_github_latest() {
+  local location
+  location="$(curl -fsSI "https://github.com/$1/releases/latest" 2>/dev/null \
+    | awk 'tolower($1)=="location:"{print $2}' | tr -d '\r' | head -n1)"
+  case "$location" in
+    */tag/*) location="${location##*/tag/}"; printf '%s\n' "${location#v}" ;;
+  esac
+}
+
+case "$name" in
+  context7-mcp) pkg="@upstash/context7-mcp" ;;
+  playwright-mcp) pkg="@playwright/mcp" ;;
+  chrome-devtools-mcp) pkg="chrome-devtools-mcp" ;;
+  serena)
+    # uv names the tool after the package (serena-agent), not the binary.
+    UV_TOOL_DIR="$prefix/uv-tools" UV_TOOL_BIN_DIR="$prefix/bin" \
+      uv tool list --outdated 2>/dev/null | grep -q '^serena-agent '
+    exit
+    ;;
+  github-mcp-server)
+    installed="$("$HOME/.local/bin/github-mcp-server" --version 2>/dev/null \
+      | awk '/^Version:/{print $2; exit}')"
+    latest="$(_github_latest github/github-mcp-server)"
+    [ -n "$installed" ] && [ -n "$latest" ] && [ "$installed" != "$latest" ]
+    exit
+    ;;
+  *) printf 'mcp-stale: unknown server: %s\n' "$name" >&2; exit 2 ;;
+esac
+
+# npm outdated exits 1 when something is outdated, so swallow its status and
+# keep grep's: only the named package matters for this row.
+{ npm outdated --prefix "$prefix/npm" --depth=0 2>/dev/null || true; } \
+  | grep -qE "^${pkg} "

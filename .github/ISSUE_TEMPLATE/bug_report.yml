@@ -1,0 +1,61 @@
+name: Bug report
+description: Something failed, or did something it should not have.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste key values.** Redact anything from `secrets/` before posting.
+        For a security problem, use private reporting instead — see SECURITY.md.
+  - type: input
+    id: ubuntu
+    attributes:
+      label: Ubuntu version
+      description: Output of `lsb_release -ds`
+      placeholder: Ubuntu 26.04 LTS
+    validations:
+      required: true
+  - type: dropdown
+    id: entry
+    attributes:
+      label: How did you run it?
+      options:
+        - bash bootstrap.sh (terminal menu)
+        - Start Setup.desktop / hdf-installer (window)
+        - hdf-install-run (single group)
+        - hdf (terminal menu after linking)
+        - another script in scripts/
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: The exact menu choice or command, in order.
+      placeholder: |
+        1. bash bootstrap.sh
+        2. chose 1
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Relevant lines from `~/.local/state/hdf/logs/`, and `hdf-installer --check` output for a row-state problem.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Before posting
+      options:
+        - label: I have removed keys, tokens and personal paths from the output above.
+          required: true

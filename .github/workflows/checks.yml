@@ -1,0 +1,86 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    name: README numbers, links and manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: README numbers match the manifests
+        run: scripts/readme-check
+      - name: Relative links and anchors in README and docs/reference
+        run: python3 .github/scripts/check-links.py
+      - name: Every manifest is tab-separated and has a first column
+        run: python3 .github/scripts/check-manifests.py
+
+  syntax:
+    name: bash and python syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: bash -n
+        run: |
+          bash -n bootstrap.sh
+          for f in lib/*.sh scripts/* bin/hdf bin/hdf-setup bin/hdf-install-run; do
+            if head -1 "$f" | grep -qE '^#!.*\b(bash|sh)\b'; then
+              bash -n "$f"
+            fi
+          done
+      - name: python compile
+        run: python3 .github/scripts/check-python.py
+      - name: shellcheck (errors only, bash files)
+        run: |
+          curl -fsSL https://github.com/koalaman/shellcheck/releases/download/v0.10.0/shellcheck-v0.10.0.linux.x86_64.tar.xz | tar -xJ -C /tmp
+          files=(bootstrap.sh bin/hdf bin/hdf-setup bin/hdf-install-run)
+          for f in lib/*.sh scripts/*; do
+            head -1 "$f" | grep -qE '^#!.*\b(bash|sh)\b' && files+=("$f")
+          done
+          /tmp/shellcheck-v0.10.0/shellcheck -S error "${files[@]}"
+
+  installer:
+    name: installer check mode
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: hdf-installer --check
+        run: |
+          timeout 180 bin/hdf-installer --check | tail -20
+
+  preview:
+    name: bootstrap preview writes nothing
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: dry run
+        run: |
+          # A clean HOME, like a machine that has never run the bootstrap.
+          export HOME="$(mktemp -d)"
+          rc=0
+          HDF_DRY_RUN=1 HDF_STEPS=all HDF_NO_PULL=1 HDF_UPDATE=0 \
+            timeout 600 bash bootstrap.sh > /tmp/dry.txt 2>&1 || rc=$?
+          echo "bootstrap rc=$rc"
+          if [ "$rc" -eq 0 ]; then
+            tail -40 /tmp/dry.txt
+          else
+            # A failure is only useful with the line that caused it; the tail
+            # alone hid it once, so print the whole preview and the error lines.
+            echo "--- error/warn lines ---"
+            grep -nE '\[(error|warn)\]|failed|not available' /tmp/dry.txt || true
+            echo "--- full preview ---"
+            cat /tmp/dry.txt
+          fi
+          # The preview prints every change; it must not write into the checkout.
+          git status --porcelain
+          git diff --exit-code
+          test "$rc" -eq 0

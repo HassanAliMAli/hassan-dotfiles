@@ -1,0 +1,75 @@
+[providers.tokenharbor]
+name = "Token Harbor"
+anthropic_base_url = "https://tokenharbor.ai"
+openai_base_url = "https://tokenharbor.ai/v1"
+key_file = "tokenharbor.key"
+env_key = "TOKENHARBOR_API_KEY"
+model = "deepseek-v4.1-flash:free"
+context = 1048576
+
+[providers.openference]
+name = "Openference"
+anthropic_base_url = "https://api.openference.com"
+openai_base_url = "https://api.openference.com/v1"
+key_file = "openference.key"
+env_key = "OPENFERENCE_API_KEY"
+model = "DeepSeek-V4.1-Flash-1017-Free"
+context = 1048576
+
+# The default provider for every agent. It is not an upstream: it is the local
+# LiteLLM proxy on 127.0.0.1:8787, which serves 100MilionSeek on all three wire
+# protocols (/v1/messages, /v1/chat/completions, /v1/responses).
+#
+# The proxy is required, not just convenient: 100MilionSeek answers
+# /v1/responses with 404 and codex only supports wire_api = "responses", so
+# codex cannot reach that upstream directly at all. The `milionseek` entry below
+# stays as the direct chat-completions route; this one is what agents select.
+[providers.litellm]
+name = "100MilionSeek (LiteLLM)"
+anthropic_base_url = "http://127.0.0.1:8787"
+openai_base_url = "http://127.0.0.1:8787/v1"
+key_file = "litellm.key"
+env_key = "LITELLM_MASTER_KEY"
+model = "deepseek-v4.1-flash-free"
+claude_model = "claude-100milionseek"
+context = 198000
+
+[providers.tokenrouter]
+name = "TokenRouter"
+anthropic_base_url = "https://api.tokenrouter.com"
+openai_base_url = "https://api.tokenrouter.com/v1"
+key_file = "tokenrouter.key"
+env_key = "TOKENROUTER_API_KEY"
+model = "deepseek/deepseek-v4.1-flash-1017-free"
+claude_model = "anthropic/claude-sonnet-4.6"
+context = 128000
+
+[providers.hcnsec]
+name = "HCN Sec"
+anthropic_base_url = "https://api.hcnsec.cn"
+openai_base_url = "https://api.hcnsec.cn/v1"
+key_file = "codecraf.key"
+env_key = "CODECRAFT_API_KEY"
+model = "DeepSeek-V4.1-Flash"
+context = 1048576
+
+[providers.milionseek]
+name = "100MilionSeek"
+anthropic_base_url = "http://127.0.0.1:8787"
+openai_base_url = "https://100milionseek.top/v1"
+key_file = "milionseek.key"
+env_key = "MILIONSEEK_API_KEY"
+model = "deepseek-v4.1-flash-free"
+claude_model = "claude-100milionseek"
+claude_key_file = "litellm.key"
+context = 198000
+
+[providers.orcarouter]
+name = "OrcaRouter"
+anthropic_base_url = "https://api.orcarouter.ai"
+openai_base_url = "https://api.orcarouter.ai/v1"
+key_file = "orcarouter.key"
+env_key = "ORCAROUTER_API_KEY"
+model = "deepseek/deepseek-v4.1-flash-1214-free"
+claude_model = "z-ai/glm-5.3-flash-free"
+context = 1048576

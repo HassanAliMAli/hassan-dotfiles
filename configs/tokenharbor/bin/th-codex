@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ -z "${TOKENHARBOR_API_KEY:-}" ]; then
+  TOKENHARBOR_API_KEY="$("$HOME/.config/tokenharbor/key-helper.sh")"
+  export TOKENHARBOR_API_KEY
+fi
+
+exec codex --profile tokenharbor "$@"

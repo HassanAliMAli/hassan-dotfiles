@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Install mitmproxy for the Limelit routing proxy.
+#
+#   ~/.local/opt/venv-mitm            mitmproxy (mitmdump) in its own venv
+#   ~/.local/bin/mitmdump             symlink, so units and scripts find it
+#
+# Limelit hardcodes api.anthropic.com / api.openai.com and has no base-URL
+# setting, but its Go HTTP client honours HTTPS_PROXY. limelit-llm-proxy.service
+# runs `mitmdump` with configs/seo/limelit-llm-route.py, which terminates that
+# TLS and re-issues each call to the local LiteLLM proxy. `limelit-run` is the
+# wrapper that points Limelit at it. Without this venv that unit cannot start.
+#
+# mitmproxy is a Python application with a large dependency tree (cryptography,
+# h11, kaitaistruct, ...); a venv keeps it out of the system Python and lets
+# `uv` replace it in one step. It is not on PATH by default.
+#
+# Modes:
+#   (none)      create the venv if missing and install/refresh mitmproxy
+#   --check     report whether mitmdump is usable; change nothing
+#   --dry-run   print what would run, change nothing
+set -euo pipefail
+
+VENV="${MITMPROXY_VENV:-$HOME/.local/opt/venv-mitm}"
+BIN_LINK="${MITMPROXY_LINK:-$HOME/.local/bin/mitmdump}"
+MODE=install
+DRY_RUN=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --check)   MODE=check ;;
+    --dry-run) DRY_RUN=1 ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+    *) printf 'install-mitmproxy: unknown arg: %s\n' "$arg" >&2; exit 2 ;;
+  esac
+done
+
+if [ "$MODE" = check ]; then
+  if [ -x "$VENV/bin/mitmdump" ]; then
+    printf 'mitmproxy: ready (%s)\n' "$("$VENV/bin/mitmdump" --version 2>/dev/null | head -n1)"
+    exit 0
+  fi
+  printf 'missing: mitmdump in %s\n' "$VENV"
+  exit 1
+fi
+
+uv_bin="${UV:-uv}"
+if ! command -v "$uv_bin" >/dev/null 2>&1; then
+  if [ -x "$HOME/.local/bin/uv" ]; then uv_bin="$HOME/.local/bin/uv"; else
+    printf 'install-mitmproxy: uv not found (packages step installs it)\n' >&2; exit 1
+  fi
+fi
+
+run() {
+  printf '+ %s\n' "$*"
+  [ "$DRY_RUN" = 1 ] || "$@"
+}
+
+# uv refuses to recreate an existing venv, so create one only when it is absent;
+# the packages step calls this on every bootstrap and must be a no-op then.
+if [ -x "$VENV/bin/python" ]; then
+  printf '+ venv exists: %s\n' "$VENV"
+else
+  run "$uv_bin" venv --quiet "$VENV"
+fi
+
+run "$uv_bin" pip install --quiet --python "$VENV/bin/python" mitmproxy
+
+if [ "$DRY_RUN" = 1 ]; then
+  printf '+ link %s -> %s\n' "$BIN_LINK" "$VENV/bin/mitmdump"
+  printf 'install-mitmproxy: dry run; nothing installed\n'
+  exit 0
+fi
+
+mkdir -p "$(dirname "$BIN_LINK")"
+ln -sfn "$VENV/bin/mitmdump" "$BIN_LINK"
+printf '[ ok ] %s -> %s\n' "$BIN_LINK" "$VENV/bin/mitmdump"
+printf 'mitmproxy: ready (%s)\n' "$("$VENV/bin/mitmdump" --version 2>/dev/null | head -n1)"

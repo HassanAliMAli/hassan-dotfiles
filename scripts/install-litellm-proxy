@@ -1,0 +1,418 @@
+#!/usr/bin/env bash
+# Install, enable, restart and health-check the LiteLLM proxy for Claude.
+#
+# Replaces the retired claude-proxy.py installer. Idempotent: safe to run from
+# bootstrap on every update, and safe to run twice in a row by hand.
+set -euo pipefail
+
+UNIT="litellm-proxy.service"
+UNIT_PATH="$HOME/.config/systemd/user/$UNIT"
+OLD_UNIT="tokenharbor-claude-proxy.service"
+OLD_UNIT_PATH="$HOME/.config/systemd/user/$OLD_UNIT"
+OLD_SCRIPT="$HOME/.config/tokenharbor/claude-proxy.py"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Keys live in the repo (gitignored); ~/.config/secrets is a symlink farm.
+# Fall back to the home path only when this script runs outside a checkout.
+if [ -d "$REPO_ROOT/secrets" ]; then
+  SECRETS_DIR="${LITELLM_SECRETS_DIR:-$REPO_ROOT/secrets}"
+else
+  SECRETS_DIR="${LITELLM_SECRETS_DIR:-$HOME/.config/secrets}"
+fi
+KEY_FILE="$SECRETS_DIR/litellm.key"
+HELPER="$HOME/.config/litellm/key-helper.sh"
+PORT="${LITELLM_PORT:-8787}"
+# Tests need a short probe window; the real default allows LiteLLM's ~20 s start.
+HEALTH_TIMEOUT="${LITELLM_HEALTH_TIMEOUT:-60}"
+DRY_RUN=0
+NO_LINGER=0
+REMOVE=0
+
+usage() {
+  cat <<'EOF'
+Usage: install-litellm-proxy [--dry-run] [--no-linger] [--remove]
+
+Generates the local LiteLLM master key if needed, removes the retired
+Token Harbor alias proxy, points Claude Desktop's credential helper at
+~/.config/litellm/key-helper.sh, then enables, restarts and health-checks
+litellm-proxy.service on http://127.0.0.1:8787.
+
+Linger is enabled best-effort so the service starts at boot; --no-linger
+skips that step. --dry-run prints the commands without changing anything.
+
+--remove stops and disables the unit and leaves the unit file (a link the
+links step owns), the key and the Claude Desktop profile alone.
+EOF
+}
+
+fail() {
+  printf 'install-litellm-proxy: %s\n' "$1" >&2
+  printf 'Inspect: journalctl --user -u litellm-proxy -n 40\n' >&2
+  # The Desktop helper is repointed before the service is proven, because the
+  # retired proxy it used to read is already gone by then. Say where the old
+  # value is kept so a failed install is recoverable.
+  printf 'If Claude Desktop was repointed, its previous config is at %s/*.bak.*\n' \
+    "$HOME/.config/Claude-3p/configLibrary" >&2
+  exit 1
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dry-run)   DRY_RUN=1 ;;
+    --no-linger) NO_LINGER=1 ;;
+    --remove)    REMOVE=1 ;;
+    -h|--help)   usage; exit 0 ;;
+    *) printf 'install-litellm-proxy: unknown flag: %s\n' "$1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+run() {
+  printf '+ %s\n' "$*"
+  if [ "$DRY_RUN" = 1 ]; then
+    return 0
+  fi
+  "$@"
+}
+
+if ! systemctl --user show-environment >/dev/null 2>&1; then
+  if [ "$DRY_RUN" = 1 ]; then
+    # Preview on a machine without a user systemd manager (container, CI,
+    # chroot): report it instead of failing a run that writes nothing.
+    printf '[warn] user systemd is not available here; a real run could not start %s\n' "$UNIT" >&2
+    exit 0
+  fi
+  printf 'install-litellm-proxy: user systemd is not available\n' >&2
+  exit 1
+fi
+
+if [ "$REMOVE" = 1 ]; then
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ systemctl --user disable --now %s\n' "$UNIT"
+    printf 'install-litellm-proxy: dry-run complete\n'
+    exit 0
+  fi
+  if [ ! -e "$UNIT_PATH" ] && ! systemctl --user is-enabled "$UNIT" >/dev/null 2>&1 \
+     && ! systemctl --user is-active "$UNIT" >/dev/null 2>&1; then
+    printf '[ ok ] %s is not installed; nothing to stop\n' "$UNIT"
+    exit 0
+  fi
+  systemctl --user disable --now "$UNIT" >/dev/null 2>&1 || true
+  systemctl --user reset-failed "$UNIT" >/dev/null 2>&1 || true
+  if systemctl --user is-active "$UNIT" >/dev/null 2>&1; then
+    printf 'install-litellm-proxy: %s is still active\n' "$UNIT" >&2
+    exit 1
+  fi
+  printf '[ ok ] %s stopped and disabled (unit file, key and Desktop profile kept)\n' "$UNIT"
+  exit 0
+fi
+
+# --- 0. The link step must have run ------------------------------------------
+# `--services` alone does not run `step_links`, so nothing would start: the unit
+# is missing, and even with the unit the launcher, config and helper it points
+# at are missing too. A dry run only reports, because a fresh machine must be
+# able to preview the whole bootstrap (`hdf doctor` is exactly that).
+missing=""
+for need in "$UNIT_PATH" "$HOME/.config/litellm/run-proxy.sh" \
+            "$HOME/.config/litellm/config.yaml" "$HELPER"; do
+  if [ ! -e "$need" ]; then
+    missing="$missing $need"
+  fi
+done
+if [ -n "$missing" ]; then
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '[warn] not linked yet:%s\n' "$missing" >&2
+    printf '[warn] a real run needs: bootstrap.sh, choice 2 (links)\n' >&2
+  else
+    printf 'install-litellm-proxy: missing after the link step:%s\n' "$missing" >&2
+    printf 'Run bootstrap.sh with the links choice first.\n' >&2
+    exit 1
+  fi
+fi
+
+# --- 1. The local master key --------------------------------------------------
+# Written with mkstemp+mv so a half-written key is never left behind, and the
+# value is never printed.
+if [ -s "$KEY_FILE" ]; then
+  printf '[ ok ] key present: %s\n' "$KEY_FILE"
+elif [ "$DRY_RUN" = 1 ]; then
+  printf '+ generate %s (openssl rand -hex 32, mode 600)\n' "$KEY_FILE"
+else
+  mkdir -p -m 700 "$SECRETS_DIR"
+  tmp="$(mktemp "$SECRETS_DIR/.litellm.key.XXXXXX")"
+  trap 'rm -f "$tmp"' EXIT
+  openssl rand -hex 32 > "$tmp"
+  chmod 600 "$tmp"
+  mv -f "$tmp" "$KEY_FILE"
+  trap - EXIT
+  printf '[ ok ] generated key: %s\n' "$KEY_FILE"
+fi
+
+# The launcher, Claude settings and provider-switch all read the home path, so
+# point it at the repo copy when the key lives there.
+if [ "$SECRETS_DIR" != "$HOME/.config/secrets" ]; then
+  run mkdir -p -m 700 "$HOME/.config/secrets"
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ link %s/litellm.key -> %s\n' "$HOME/.config/secrets" "$KEY_FILE"
+  else
+    rel="$(realpath -m --relative-to="$HOME/.config/secrets" "$KEY_FILE")"
+    if [ ! -L "$HOME/.config/secrets/litellm.key" ] \
+       || [ "$(realpath -- "$HOME/.config/secrets/litellm.key" 2>/dev/null || true)" != "$(realpath -- "$KEY_FILE")" ]; then
+      ln -sfn -- "$rel" "$HOME/.config/secrets/litellm.key"
+      printf '[ ok ] link %s/litellm.key -> %s\n' "$HOME/.config/secrets" "$rel"
+    fi
+  fi
+fi
+
+# --- 2b. The upstream keys the proxy serves ----------------------------------
+# A fresh machine gets empty placeholders from bootstrap, not keys. Starting the
+# proxy without the 100MilionSeek key only produces a crash loop, so skip it and
+# say what to do. tokenharbor.key is optional: without it claude-sonnet-5 fails
+# but claude-100milionseek still answers, so a machine that only has the
+# 100MilionSeek key can run the proxy. This is a warning, never a failure: the
+# rest of the bootstrap is unaffected.
+missing_upstream=""
+for need in milionseek.key; do
+  if [ ! -s "$SECRETS_DIR/$need" ]; then
+    missing_upstream="$missing_upstream $need"
+  fi
+done
+if [ -z "$missing_upstream" ] && [ ! -s "$SECRETS_DIR/tokenharbor.key" ]; then
+  printf '[info] tokenharbor.key is empty: claude-sonnet-5 will fail, claude-100milionseek will answer\n'
+fi
+if [ -n "$missing_upstream" ]; then
+  printf '[warn] LiteLLM proxy not started: these upstream keys are empty:%s\n' \
+    "$missing_upstream" >&2
+  printf '[warn] add them to %s and run bootstrap.sh again\n' "$SECRETS_DIR" >&2
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ systemctl --user disable %s (upstream keys missing)\n' "$UNIT"
+    exit 0
+  fi
+  # Disable so the unit does not crash-loop in the background until the keys
+  # exist; the next bootstrap re-enables and starts it.
+  run systemctl --user disable "$UNIT" >/dev/null 2>&1 || true
+  exit 0
+fi
+
+# --- 2. Retire the old proxy --------------------------------------------------
+# Stop before the new unit binds the same port, and delete the files the link
+# engine never prunes: removing a manifest row leaves the live symlink dangling.
+if systemctl --user is-enabled "$OLD_UNIT" >/dev/null 2>&1 \
+  || systemctl --user is-active "$OLD_UNIT" >/dev/null 2>&1; then
+  run systemctl --user disable --now "$OLD_UNIT" || printf '[warn] could not stop %s\n' "$OLD_UNIT" >&2
+fi
+for stale in "$OLD_UNIT_PATH" "$OLD_SCRIPT"; do
+  if [ -e "$stale" ] || [ -L "$stale" ]; then
+    run rm -f "$stale"
+  fi
+done
+# A unit that crashed before being retired stays in `failed` until reset.
+run systemctl --user reset-failed "$OLD_UNIT" 2>/dev/null || true
+
+# --- 3. Claude Desktop 3P profile ---------------------------------------------
+# The 3P config is app-managed: back it up, write atomically, touch only the
+# fields this script owns. Two of them:
+#   inferenceCredentialHelper  the helper that returns the proxy's master key
+#   inferenceModels            the model id Desktop asks for. 3P mode only
+#                              accepts Anthropic-shaped ids, so it asks for
+#                              claude-100milionseek, the LiteLLM alias that
+#                              routes to 100MilionSeek (deepseek-v4.1-flash-free).
+if [ -d "$HOME/.config/Claude-3p/configLibrary" ]; then
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ point inferenceCredentialHelper in ~/.config/Claude-3p/configLibrary/*.json at %s\n' "$HELPER"
+    printf '+ point inferenceModels at claude-100milionseek (100MilionSeek alias)\n'
+  else
+    LITELLM_HELPER="$HELPER" python3 - <<'PY'
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+helper = os.environ["LITELLM_HELPER"]
+library = Path.home() / ".config/Claude-3p/configLibrary"
+stamp = time.strftime("%Y%m%d-%H%M%S")
+MODEL = "claude-100milionseek"
+LABEL = "DeepSeek V4.1 Flash (100MilionSeek)"
+changed = 0
+already = 0
+for path in sorted(library.glob("*.json")):
+    try:
+        original = path.read_text()
+        data = json.loads(original)
+    except (OSError, ValueError):
+        print(f"[warn] not JSON, left alone: {path}", file=sys.stderr)
+        continue
+    if not isinstance(data, dict) or "inferenceCredentialHelper" not in data:
+        continue
+    want_models = [{"name": MODEL, "labelOverride": LABEL}]
+    if data.get("inferenceCredentialHelper") == helper and data.get("inferenceModels") == want_models:
+        already += 1
+        continue
+    data["inferenceCredentialHelper"] = helper
+    data["inferenceModels"] = want_models
+    backup = path.with_name(f"{path.name}.bak.{stamp}")
+    shutil.copy2(path, backup)
+    os.chmod(backup, 0o600)
+    mode = path.stat().st_mode & 0o777
+    fd, name = tempfile.mkstemp(prefix=".claude-3p-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as handle:
+            handle.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(name, mode)
+        os.replace(name, path)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+    print(f"[ ok ] Claude Desktop -> {MODEL} via {helper}")
+    print(f"       backup: {backup}")
+    changed += 1
+if not changed and already:
+    print("[ ok ] Claude Desktop 3P profile already correct")
+elif not changed:
+    # Desktop may live elsewhere, or its 3P profile may not carry the field.
+    print(
+        f"[warn] no Claude Desktop config under {library} sets "
+        f"inferenceCredentialHelper; set it to {helper} by hand",
+        file=sys.stderr,
+    )
+PY
+  fi
+fi
+
+# --- 4. Enable and start ------------------------------------------------------
+# `reset-failed` first: a previous crash loop (a missing upstream key is the
+# usual cause) leaves the unit in `failed` and counts against StartLimitBurst,
+# so a run that follows an immediate fix would be refused before it starts.
+run systemctl --user daemon-reload
+run systemctl --user reset-failed "$UNIT" || true
+run systemctl --user enable "$UNIT"
+if ! run systemctl --user restart "$UNIT"; then
+  fail "systemd refused to restart $UNIT"
+fi
+
+if [ "$NO_LINGER" = 0 ]; then
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '+ loginctl enable-linger %s\n' "$USER"
+  elif command -v loginctl >/dev/null 2>&1; then
+    if timeout 10 loginctl enable-linger "$USER" >/dev/null 2>&1; then
+      printf '[ ok ] linger enabled for %s\n' "$USER"
+    else
+      printf '[warn] could not enable linger; the service will start after login\n' >&2
+    fi
+  else
+    printf '[warn] loginctl not found; the service will start after login\n' >&2
+  fi
+fi
+
+if [ "$DRY_RUN" = 1 ]; then
+  printf 'install-litellm-proxy: dry-run complete\n'
+  exit 0
+fi
+
+# --- 5. Liveness, then one authenticated request ------------------------------
+# /health/liveliness is unauthenticated in LiteLLM 1.112.1, so it proves the
+# socket is up without spending the master key. The model call proves routing.
+# Both are checked only after systemd says *this* unit is active: another
+# process (a hand-started litellm, a stale unit) can own the port while the unit
+# crash-loops, and a bare socket probe would call that a success.
+LITELLM_PORT="$PORT" LITELLM_KEY_FILE="$KEY_FILE" \
+LITELLM_HEALTH_TIMEOUT="$HEALTH_TIMEOUT" python3 - <<'PY' || fail "the proxy did not answer on 127.0.0.1:${PORT}"
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+port = os.environ["LITELLM_PORT"]
+timeout_s = float(os.environ["LITELLM_HEALTH_TIMEOUT"])
+key = open(os.environ["LITELLM_KEY_FILE"]).read().strip()
+base = f"http://127.0.0.1:{port}"
+# A loopback check must never go through an http_proxy; with one set and no
+# no_proxy for 127.0.0.1, urlopen would talk to the proxy instead.
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def unit_property(name):
+    out = subprocess.run(
+        ["systemctl", "--user", "show", "-p", name, "--value", "litellm-proxy.service"],
+        capture_output=True, text=True, check=False,
+    )
+    return out.stdout.strip() or "unknown"
+
+
+def socket_owner():
+    """PID listening on the port, or None when ss is unavailable/empty."""
+    try:
+        out = subprocess.run(
+            ["ss", "-H", "-lntp", f"sport = :{port}"],
+            capture_output=True, text=True, check=False,
+        )
+    except OSError:
+        return None
+    for token in out.stdout.replace(",", " ").split():
+        if token.startswith("pid="):
+            return token[len("pid="):]
+    return None
+
+
+def status(path, headers=None, body=None, timeout=5):
+    req = urllib.request.Request(base + path, data=body, headers=headers or {})
+    try:
+        with opener.open(req, timeout=timeout) as response:
+            return response.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
+    except Exception:
+        return None
+
+
+deadline = time.time() + timeout_s
+while time.time() < deadline:
+    state = unit_property("ActiveState")
+    if state == "failed":
+        print("litellm-proxy.service failed to start", file=sys.stderr)
+        raise SystemExit(1)
+    if state == "active" and status("/health/liveliness") == 200:
+        break
+    time.sleep(1)
+else:
+    print(
+        f"no liveliness answer from {base} within {timeout_s:g}s "
+        f"(unit: {unit_property('ActiveState')})",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+main_pid = unit_property("MainPID")
+owner = socket_owner()
+if owner is not None and main_pid not in ("", "0") and owner != main_pid:
+    print(
+        f"port {port} is owned by pid {owner}, not by litellm-proxy.service "
+        f"(pid {main_pid})",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+body = json.dumps({
+    "model": "claude-100milionseek",
+    "max_tokens": 16,
+    "messages": [{"role": "user", "content": "ping"}],
+}).encode()
+code = status(
+    "/v1/messages",
+    {"content-type": "application/json", "anthropic-version": "2023-06-01",
+     "x-api-key": key},
+    body,
+    timeout=90,
+)
+if code != 200:
+    print(f"authenticated /v1/messages returned {code}", file=sys.stderr)
+    raise SystemExit(1)
+print(f"[ ok ] proxy answers on 127.0.0.1:{port}")
+PY

@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Let this machine's installer run the repo's apt commands without a password.
+
+The graphical installer (bin/hdf-installer) can ask for the sudo password once
+per run, but a password prompt in the middle of a click-to-install flow is
+friction. This script writes ONE sudoers drop-in that grants the invoking user
+passwordless sudo for exactly the commands manifest/packages.tsv runs with
+sudo — `apt-get update`, the listed `apt-get install -y <pkg>` rows, the
+keyring `install`/`gpg`/`tee` steps for nushell, nodejs and wezterm — and
+nothing else. No shell, no arbitrary package, no editor.
+
+    scripts/install-sudoers --print     # show the drop-in; change nothing
+    scripts/install-sudoers --dry-run   # show the plan and the file
+    scripts/install-sudoers --apply     # validate with visudo, then install
+    scripts/install-sudoers --remove    # delete the drop-in
+
+The file is /etc/sudoers.d/hdf-installer (mode 0440, validated by visudo before
+it is moved into place, so a broken rule can never lock sudo out). Remove it at
+any time with --remove or by deleting that one file.
+
+Honest scope: `apt-get install -y <pkg>` is a root-level action; a rule for it
+is only as narrow as the package list in the manifest. The list is regenerated
+from the manifest each time --apply runs, so adding a package row and re-running
+this script is the only way to widen it.
+"""
+import argparse
+import os
+import pwd
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MANIFEST = ROOT / "manifest/packages.tsv"
+TARGET = Path("/etc/sudoers.d/hdf-installer")
+MARKER = "# managed by hassan-dotfiles scripts/install-sudoers — remove with --remove"
+
+# Shell metacharacters that end a `sudo ...` command segment.
+BREAKS = {"&&", "||", "|", ";", ">", ">>", "<", "&"}
+
+
+def tokenize(command):
+    """Split a shell command into segments at top-level operators.
+
+    Returns a list of word lists. Quotes are honoured, so the wezterm `echo
+    'deb ... * *'` segment stays one word and only the `sudo tee` part is kept.
+    """
+    segments, words, word = [], [], []
+    quote = None
+    index = 0
+    text = command
+    while index < len(text):
+        char = text[index]
+        if quote:
+            if char == quote:
+                quote = None
+            else:
+                word.append(char)
+            index += 1
+            continue
+        if char in "'\"":
+            quote = char
+            index += 1
+            continue
+        if char in " \t":
+            if word:
+                words.append("".join(word))
+                word = []
+            index += 1
+            continue
+        # Two-character operators first.
+        two = text[index:index + 2]
+        if two in ("&&", "||", ">>"):
+            if word:
+                words.append("".join(word))
+                word = []
+            if words:
+                segments.append(words)
+            words = []
+            index += 2
+            continue
+        if char in "|;>&<":
+            if word:
+                words.append("".join(word))
+                word = []
+            if words:
+                segments.append(words)
+            words = []
+            index += 1
+            continue
+        word.append(char)
+        index += 1
+    if word:
+        words.append("".join(word))
+    if words:
+        segments.append(words)
+    return segments
+
+
+def sudo_commands():
+    """Every `sudo <cmd...>` the package manifest runs, as absolute-path argv."""
+    seen, commands = set(), []
+    if not MANIFEST.is_file():
+        raise SystemExit(f"install-sudoers: no manifest at {MANIFEST}")
+    for raw in MANIFEST.read_text(encoding="utf-8").splitlines():
+        if not raw or raw.startswith("#"):
+            continue
+        parts = raw.split("\t")
+        if len(parts) < 4:
+            continue
+        for cell in (parts[2], parts[3]):
+            if "sudo " not in cell:
+                continue
+            for words in tokenize(cell):
+                # Skip leading VAR=value assignments.
+                while words and "=" in words[0] and not words[0].startswith("-"):
+                    words = words[1:]
+                if not words or words[0] != "sudo":
+                    continue
+                argv = [w for w in words[1:] if w not in ("-A", "-n", "-v")]
+                if not argv:
+                    continue
+                binary = shutil.which(argv[0]) or f"/usr/bin/{argv[0]}"
+                line = " ".join([binary] + argv[1:])
+                if line not in seen:
+                    seen.add(line)
+                    commands.append(line)
+    return sorted(commands)
+
+
+def sudoers_text(user, commands):
+    header = [
+        MARKER,
+        "# Grants passwordless sudo for the apt/keyring commands in",
+        "# manifest/packages.tsv and nothing else.",
+        "Defaults:%s !lecture" % user,
+    ]
+    # One rule per line, no line continuations: visudo-rs rejects `\` and this
+    # form is accepted by both classic sudo and sudo-rs.
+    body = [f"{user} ALL=(root) NOPASSWD: {command}" for command in commands]
+    return "\n".join(header + [""] + body) + "\n"
+
+
+def run_sudo(argv):
+    """Run a command through sudo, using SUDO_ASKPASS whenever it is set.
+
+    The graphical installer exports SUDO_ASKPASS (a helper that reads the
+    password from its own environment) and never attaches a terminal, so -A is
+    chosen from the environment rather than from isatty(): an inherited tty
+    must not turn the askpass path into an invisible terminal prompt.
+    """
+    args = ["sudo"]
+    if os.environ.get("SUDO_ASKPASS"):
+        args.append("-A")
+    return subprocess.run(args + argv, stdin=subprocess.DEVNULL).returncode
+
+
+def current_user():
+    user = os.environ.get("SUDO_USER") or pwd.getpwuid(os.getuid()).pw_name
+    pwd.getpwnam(user)              # fail early on an unknown name
+    return user
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--print", dest="show", action="store_true",
+                       help="print the drop-in and exit")
+    group.add_argument("--dry-run", action="store_true",
+                       help="show the plan; write nothing")
+    group.add_argument("--apply", action="store_true",
+                       help="validate with visudo, then install the drop-in")
+    group.add_argument("--remove", action="store_true",
+                       help="delete the drop-in")
+    args = parser.parse_args(argv)
+    if not (args.show or args.dry_run or args.apply or args.remove):
+        parser.print_help()
+        return 2
+
+    user = current_user()
+    commands = sudo_commands()
+    text = sudoers_text(user, commands)
+
+    if args.show:
+        sys.stdout.write(text)
+        return 0
+
+    if args.remove:
+        if not TARGET.exists():
+            print(f"install-sudoers: nothing to remove ({TARGET} absent)")
+            return 0
+        if run_sudo(["rm", "-f", str(TARGET)]) != 0:
+            print("install-sudoers: could not remove the drop-in", file=sys.stderr)
+            return 1
+        print(f"install-sudoers: removed {TARGET}; sudo asks for a password again")
+        return 0
+
+    if args.dry_run:
+        print(f"+ write {TARGET} (mode 0440) for user {user}")
+        print(f"+ {len(commands)} passwordless command(s):")
+        for command in commands:
+            print(f"    {command}")
+        return 0
+
+    # --apply: validate the file before it can affect sudo.
+    with tempfile.NamedTemporaryFile("w", prefix="hdf-sudoers-", delete=False) as tmp:
+        tmp.write(text)
+        tmp_path = Path(tmp.name)
+    try:
+        if shutil.which("visudo") is None:
+            print("install-sudoers: visudo not found; refusing to write sudoers",
+                  file=sys.stderr)
+            return 1
+        check = subprocess.run(["visudo", "-cf", str(tmp_path)],
+                               capture_output=True, text=True)
+        if check.returncode != 0:
+            print("install-sudoers: visudo rejected the file:", file=sys.stderr)
+            sys.stderr.write(check.stdout + check.stderr)
+            return 1
+        if run_sudo(["install", "-m", "0440", str(tmp_path), str(TARGET)]) != 0:
+            print("install-sudoers: could not write the drop-in", file=sys.stderr)
+            return 1
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    # Probe with the one harmless command the drop-in grants: `install -d`
+    # on the keyrings directory is idempotent and needs no network.
+    probe = subprocess.run(
+        ["sudo", "-n", "install", "-d", "-m", "755", "/etc/apt/keyrings"],
+        capture_output=True)
+    if probe.returncode == 0:
+        print(f"install-sudoers: wrote {TARGET}; passwordless apt is on")
+        return 0
+    print(f"install-sudoers: wrote {TARGET}, but `sudo -n install -d` still asks. "
+          "Another rule may require a password first (run `sudo -l`).",
+          file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)
